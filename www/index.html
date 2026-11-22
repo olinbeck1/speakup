@@ -77,7 +77,7 @@ const FOCUS=[
  'Lesson 1 of 3: discuss the topics and grammar from the lesson notes; ask the learner to use them in real situations.',
  'Lesson 2 of 3: vocabulary practice. Naturally steer the talk so the learner must USE the learned words (a role-play or a story works well).',
  'Lesson 3 of 3: free, lively conversation mixing notes and words from today, like chatting with a friend; add a little challenge or surprise.'];
-let S=JSON.parse(localStorage.getItem('su')||'null')||{level:'B1',key:'',model:'gemini-2.5-flash',rate:1,days:{},streak:0,last:''};
+let S=JSON.parse(localStorage.getItem('su')||'null')||{level:'B1',key:'',model:'gemini-flash-latest',rate:1,days:{},streak:0,last:''};
 const save=()=>localStorage.setItem('su',JSON.stringify(S));
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const day=()=>S.days[today()]||(S.days[today()]={notes:'',words:'',done:[0,0,0]});
@@ -128,13 +128,15 @@ function settings(){
   <div class="mut">1) Открой aistudio.google.com/apikey и войди в аккаунт Google.<br>2) Нажми «Create API key» (бесплатно, карта не нужна).<br>3) Вставь ключ ниже.</div>
   <label>API-ключ</label><input type="password" id="key" value="${esc(S.key)}" placeholder="AIza...">
   <label>Модель</label><input type="text" id="model" value="${esc(S.model)}">
-  <label>Скорость речи учителя</label><select id="rate">${[.8,.9,1,1.1].map(r=>`<option ${S.rate==r?'selected':''} value="${r}">${r}x</option>`).join('')}</select></div>
+  <label>Голос учителя</label><select id="voice">${[['Achernar','Achernar — женский, мягкий'],['Vindemiatrix','Vindemiatrix — женский, нежный'],['Sulafat','Sulafat — женский, тёплый'],['Zephyr','Zephyr — женский, светлый']].map(v=>`<option value="${v[0]}" ${(S.voice||'Achernar')==v[0]?'selected':''}>${v[1]}</option>`).join('')}</select>
+  <label style="display:flex;gap:10px;align-items:center;text-transform:none;font-size:15px"><input type="checkbox" id="gv" ${S.gv!==false?'checked':''} style="width:22px;height:22px"> Голос Gemini (если лимит кончится — голос телефона)</label>
+  <label>Скорость голоса телефона</label><select id="rate">${[.8,.9,1,1.1].map(r=>`<option ${S.rate==r?'selected':''} value="${r}">${r}x</option>`).join('')}</select></div>
  <div class="card"><h3>💾 Резервная копия прогресса</h3>
   <div class="mut">Прогресс хранится в приложении. Перед удалением или переустановкой скопируй копию и сохрани её в заметках.</div>
   <div style="height:10px"></div><button class="btn ghost" onclick="exportData()">Скопировать копию</button>
   <label>Восстановить из копии</label><textarea id="imp" placeholder="Вставь сюда сохранённую копию"></textarea>
   <div style="height:10px"></div><button class="btn ghost" onclick="importData()">Восстановить</button></div>
- <div class="card"><button class="btn" onclick="S.key=$('#key').value.trim();S.model=$('#model').value.trim()||'gemini-2.5-flash';S.rate=+$('#rate').value;save();home()">Сохранить</button></div>`;
+ <div class="card"><button class="btn" onclick="S.key=$('#key').value.trim();S.model=$('#model').value.trim()||'gemini-flash-latest';S.voice=$('#voice').value;S.gv=$('#gv').checked;S.rate=+$('#rate').value;save();home()">Сохранить</button></div>`;
 }
 
 function exportData(){const t=JSON.stringify(S);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Копия скопирована в буфер обмена')).catch(()=>{const a=$('#imp');a.value=t;a.select();toast('Скопируй текст из поля ниже вручную')})}
@@ -144,19 +146,71 @@ function importData(){try{const o=JSON.parse($('#imp').value);if(!o||typeof o!==
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec=null,synthOn=true;
 function pickVoice(){const v=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));return v.find(x=>/en-(US|GB)/i.test(x.lang)&&/natural|google|samantha|female/i.test(x.name))||v[0]}
-function speak(text){return new Promise(res=>{
+/* ---------- GEMINI VOICE ---------- */
+let actx=null,curSrc=null,ttsModel=null,ttsBackoff=0;const ttsCache=new Map();
+function ensureAudio(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume()}catch(e){}}
+function b64pcm(b64,rate){const bin=atob(b64),n=bin.length>>1,f=new Float32Array(n);for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>=32768)v-=65536;f[i]=v/32768}
+ const buf=actx.createBuffer(1,n,rate);buf.copyToChannel(f,0);return buf}
+async function pickTtsModel(){
+ try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key='+encodeURIComponent(S.key));if(!r.ok)return null;
+  const c=((await r.json()).models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')&&/tts/.test(m.name)).map(m=>m.name.replace('models/',''));
+  return c.find(x=>/flash/.test(x))||c[0]||null}catch(e){return null}
+}
+async function ttsFetch(model,text){
+ return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(S.key)}`,{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({contents:[{parts:[{text:'Say in a soft, warm, calm and friendly voice, like a kind English teacher: '+text}]}],
+   generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:S.voice||'Achernar'}}}}})});
+}
+async function geminiAudio(text){
+ const ck=(S.voice||'Achernar')+'|'+text;if(ttsCache.has(ck))return ttsCache.get(ck);
+ ttsModel=ttsModel||S.ttsModel||'gemini-2.5-flash-preview-tts';
+ let r=await ttsFetch(ttsModel,text);
+ if(r.status===404||r.status===400){const m=await pickTtsModel();if(m&&m!==ttsModel){ttsModel=m;S.ttsModel=m;save();r=await ttsFetch(m,text)}}
+ if(!r.ok)throw new Error('TTS'+r.status);
+ const part=((await r.json()).candidates?.[0]?.content?.parts||[]).find(x=>x.inlineData);
+ if(!part)throw new Error('TTSnoaudio');
+ const rate=+((part.inlineData.mimeType||'').match(/rate=(\d+)/)||[])[1]||24000;
+ const out={b64:part.inlineData.data,rate};ttsCache.set(ck,out);return out;
+}
+async function speakGemini(text){
+ ensureAudio();
+ if(L)thinkOn();setSt&&setSt('Учитель готовит голос…');
+ let a;try{a=await geminiAudio(text)}finally{if(L)thinkOff()}
+ const buf=b64pcm(a.b64,a.rate);
+ await new Promise(res=>{const src=actx.createBufferSource();src.buffer=buf;src.connect(actx.destination);curSrc=src;src.onended=()=>{curSrc=null;res()};src.start()});
+}
+function stopGemini(){try{curSrc&&curSrc.stop()}catch(e){};curSrc=null}
+
+const NTTS=()=>window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TextToSpeech;
+function speakWeb(text){return new Promise(res=>{
  if(!('speechSynthesis' in window)){res();return}
  speechSynthesis.cancel();
  const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=S.rate;const v=pickVoice();if(v)u.voice=v;
  u.onend=u.onerror=()=>res();speechSynthesis.speak(u);
 })}
+async function speak(text){
+ if(S.gv!==false&&S.key&&Date.now()>ttsBackoff){
+  try{await speakGemini(text);return}
+  catch(e){stopGemini();ttsBackoff=Date.now()+60000;toast('Голос Gemini недоступен (лимит?) — пока говорит голос телефона')}
+ }
+ if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()&&NTTS()){
+  try{await NTTS().stop()}catch(e){}
+  try{await NTTS().speak({text,lang:'en-US',rate:S.rate,pitch:1,volume:1,category:'playback',queueStrategy:0});return}
+  catch(e){toast('Голос недоступен: установи «Синтез речи Google» и английский голос в настройках телефона')}
+ }
+ return speakWeb(text);
+}
 function stopNative(){if(nativeActive){nativeActive=false;try{NSR().stop();NSR().removeAllListeners()}catch(e){}}}
-function stopAll(){stopNative();clearInterval(L&&L.timer);try{speechSynthesis.cancel()}catch(e){};try{rec&&rec.abort()}catch(e){};rec=null;if(L)L.dead=true}
+function stopAll(){stopNative();stopGemini();try{NTTS()&&NTTS().stop()}catch(e){}clearInterval(L&&L.timer);try{speechSynthesis.cancel()}catch(e){};try{rec&&rec.abort()}catch(e){};rec=null;if(L)L.dead=true}
 
 /* ---------- LESSON ---------- */
 let L=null;
+function elapsed(){const n=Date.now();return n-L.start-L.pauseTotal-(L.pauseStart?n-L.pauseStart:0)}
+function thinkOn(){if(!L.pauseStart)L.pauseStart=Date.now()}
+function thinkOff(){if(L.pauseStart){L.pauseTotal+=Date.now()-L.pauseStart;L.pauseStart=0}}
 function startLesson(i){
- L={i,hist:[],errors:[],start:Date.now(),busy:false,dead:false,wrapped:false,finished:false,ru:false,timer:null,turns:0};
+ ensureAudio();
+ L={pauseTotal:0,pauseStart:0,i,hist:[],errors:[],start:Date.now(),busy:false,dead:false,wrapped:false,finished:false,ru:false,timer:null,turns:0};
  $('#app').innerHTML=`<div class="lesson">
   <div class="lhead"><button class="x" onclick="quit()">✕</button><div class="bar"><i id="bar"></i></div><span class="pill" id="clock">7:00</span></div>
   <div class="chat" id="chat"></div>
@@ -175,7 +229,7 @@ function startLesson(i){
 function quit(){if(confirm('Выйти из урока? Прогресс не сохранится.')){stopAll();home()}}
 function tick(){
  if(!L||L.dead)return;
- const s=Math.floor((Date.now()-L.start)/1000),left=Math.max(0,LESSON_LEN-s);
+ const s=Math.floor(elapsed()/1000),left=Math.max(0,LESSON_LEN-s);
  $('#clock').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
  $('#bar').style.width=Math.min(100,s/LESSON_LEN*100)+'%';
  if(s>=LESSON_LEN-60)L.wrapped=true;
@@ -189,7 +243,7 @@ function system(){
  const d=day();
  return `You are a friendly, patient native English teacher having a LIVE spoken conversation with a Russian-speaking student. CEFR level: ${S.level}. Adapt vocabulary and grammar strictly to this level.
 ${FOCUS[L.i]}
-Lesson length: 7 minutes. Elapsed: ${Math.round((Date.now()-L.start)/1000)}s.${L.wrapped?' The lesson is almost over: wrap up warmly within the next replies and say goodbye.':''}
+Lesson length: 7 minutes. Elapsed: ${Math.round(elapsed()/1000)}s.${L.wrapped?' The lesson is almost over: wrap up warmly within the next replies and say goodbye.':''}
 STUDENT'S LESSON NOTES (from other platforms):
 """${d.notes.slice(0,9000)}"""
 WORDS THE STUDENT HAS LEARNED:
@@ -203,11 +257,25 @@ RULES:
 - Respond ONLY with JSON: {"reply":string,"errors":[{"wrong":"exact fragment from student's message","right":"corrected fragment","note":"very short explanation in Russian"}],"hint":string}
 - "errors" must be [] if there are no mistakes. "hint" is "" unless needed.`;
 }
+async function callGen(model,body){return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(S.key)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
+async function pickModel(){
+ try{
+  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key='+encodeURIComponent(S.key));
+  if(!r.ok)return null;const j=await r.json();
+  const c=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')&&/flash/.test(m.name)&&!/lite|image|tts|live|audio|embed|robotics|computer|exp/.test(m.name)).map(m=>m.name.replace('models/',''));
+  if(c.includes('gemini-flash-latest'))return 'gemini-flash-latest';
+  c.sort();return c[c.length-1]||null;
+ }catch(e){return null}
+}
 async function llm(userMsg){
  if(!S.key){throw new Error('NOKEY')}
  L.hist.push({role:'user',parts:[{text:userMsg}]});
  const body={systemInstruction:{parts:[{text:system()}]},contents:L.hist,generationConfig:{temperature:.8,responseMimeType:'application/json'}};
- const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(S.model)}:generateContent?key=${encodeURIComponent(S.key)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ let r=await callGen(S.model,body);
+ if(r.status===404||r.status===400&&!S.modelChecked){
+  const m=await pickModel();
+  if(m&&m!==S.model){S.model=m;save();r=await callGen(m,body)}
+ }
  if(!r.ok){L.hist.pop();throw new Error(r.status===429?'LIMIT':r.status===400||r.status===403?'KEY':'HTTP'+r.status)}
  const j=await r.json();
  let t=j.candidates?.[0]?.content?.parts?.map(p=>p.text).join('')||'';
@@ -223,10 +291,10 @@ async function turn(userText,hidden){
  if(L.busy||L.dead)return;L.busy=true;
  let meBubble=null;
  if(userText&&!hidden)meBubble=bubble('msg me',esc(userText));
- setSt('Учитель думает…');setMic('busy');
+ setSt('Учитель думает… (время на паузе)');setMic('busy');thinkOn();
  try{
   const msg=userText===null?'[START] Begin the lesson: greet the student briefly and ask the first question.':hidden?userText:(hasRu(userText)?'[Student spoke Russian] ':'')+userText;
-  const o=await llm(msg);
+  let o;try{o=await llm(msg)}finally{thinkOff()}
   if(L.dead)return;
   if(meBubble){
    const errs=(o.errors||[]).filter(e=>e&&e.wrong&&e.right);
