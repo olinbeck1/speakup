@@ -30,12 +30,12 @@ textarea{min-height:96px;resize:vertical}
 .lv{border:2px solid var(--line);border-radius:14px;padding:10px 4px;text-align:center;cursor:pointer;background:var(--bg);box-shadow:0 3px 0 var(--line)}
 .lv b{display:block;font-size:18px}.lv small{color:var(--mut);font-size:11px}
 .lv.on{border-color:var(--b);background:rgba(28,176,246,.12);box-shadow:0 3px 0 var(--b);color:var(--b)}
-.path{display:flex;flex-direction:column;align-items:center;gap:22px;padding:24px 0}
+.path{display:flex;flex-direction:column;align-items:center;gap:62px;padding:24px 0 40px}
 .node{width:92px;height:92px;border-radius:50%;border:0;font-size:38px;color:#fff;background:var(--g);box-shadow:0 8px 0 var(--gd);cursor:pointer;position:relative}
 .node:active{transform:translateY(6px);box-shadow:0 2px 0 var(--gd)}
 .node.lock{background:#afafaf;box-shadow:0 8px 0 #8d8d8d;cursor:default}
 .node.done{background:var(--y);box-shadow:0 8px 0 #cc9f00}
-.node small{position:absolute;bottom:-26px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--mut);white-space:nowrap}
+.node small{position:absolute;bottom:-46px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--mut);width:210px;text-align:center;white-space:normal;line-height:1.2}
 .node:nth-child(2){margin-left:70px}.node:nth-child(3){margin-left:-70px}
 .row{display:flex;gap:10px}
 .lesson{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:520px;margin:0 auto}
@@ -51,6 +51,13 @@ textarea{min-height:96px;resize:vertical}
 .msg.interim{opacity:.6;font-style:italic}
 .fix{align-self:flex-end;max-width:86%;background:rgba(255,75,75,.1);border:2px solid var(--r);border-radius:16px;padding:10px 12px;font-size:15px}
 .fix .w{color:var(--r);text-decoration:line-through}.fix .c{color:var(--gd);font-weight:900}.fix small{display:block;color:var(--mut);margin-top:2px}
+.editrow{align-self:flex-end}.editrow .edit{background:none;border:0;color:var(--b);font:inherit;font-size:13px;font-weight:800;cursor:pointer;padding:2px 6px}.editrow textarea{min-height:64px;margin-bottom:8px}
+.topic{align-self:center;text-align:center;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:8px 12px;font-size:14px;color:var(--mut)}
+.topic b{color:var(--ink)}
+.pauseov{position:fixed;inset:0;background:var(--bg);z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+.pauseov .e{font-size:72px}.pauseov .btn{max-width:320px}
+.lhead .pill{padding:4px 8px;font-size:14px}
+.pill:empty{display:none}
 .ok{align-self:flex-end;color:var(--gd);font-size:14px}
 .hint{align-self:flex-start;max-width:90%;background:rgba(255,200,0,.18);border:2px solid var(--y);border-radius:16px;padding:10px 12px;font-size:15px}
 .dock{padding:10px 16px 16px;border-top:2px solid var(--line);display:flex;flex-direction:column;gap:10px}
@@ -72,28 +79,110 @@ textarea{min-height:96px;resize:vertical}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LEVELS=[['A1','Начальный'],['A2','Элементарный'],['B1','Средний'],['B2','Выше среднего'],['C1','Продвинутый'],['C2','Свободный']];
-const LESSON_LEN=7*60;
+const LESSON_LEN=10*60;
 const FOCUS=[
  'Lesson 1 of 3: discuss the topics and grammar from the lesson notes; ask the learner to use them in real situations.',
  'Lesson 2 of 3: vocabulary practice. Naturally steer the talk so the learner must USE the learned words (a role-play or a story works well).',
  'Lesson 3 of 3: free, lively conversation mixing notes and words from today, like chatting with a friend; add a little challenge or surprise.'];
 let S=JSON.parse(localStorage.getItem('su')||'null')||{level:'B1',key:'',model:'gemini-flash-latest',rate:1,days:{},streak:0,last:''};
 const save=()=>localStorage.setItem('su',JSON.stringify(S));
+if(S.asrV!==2){S.asr='gemini';S.asrV=2;save()}
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const day=()=>S.days[today()]||(S.days[today()]={notes:'',words:'',done:[0,0,0]});
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),4000)}
 
+/* ---------- WORDS & PLAN ---------- */
+function parseWords(t){
+ const out=[],seen=new Set();
+ let lines=String(t||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ if(lines.length===1&&/[,;]/.test(lines[0]))lines=lines[0].split(/[;,]/).map(x=>x.trim()).filter(Boolean);
+ for(let ln of lines){
+  ln=ln.replace(/^\s*\d+[.)]\s*/,'').replace(/^[-•*]\s*/,'');
+  const parts=ln.split(/\s[—–-]\s|\t|\s*[:=]\s*|\s{2,}/);
+  let en=parts.find(x=>/[a-z]/i.test(x)&&!/[а-яё]/i.test(x))||parts.find(x=>/[a-z]/i.test(x));
+  if(!en)continue;
+  en=en.replace(/\(.*?\)/g,'').replace(/[^a-z' \-\/]/gi,' ').replace(/\s+/g,' ').trim();
+  if(en.length<2)continue;
+  const k=en.toLowerCase();if(seen.has(k))continue;seen.add(k);out.push({en,raw:ln});
+ }
+ return out;
+}
+const STOPW=['the','and','for','not','one','get','sth','smb','sb','out','off'];
+function stemOf(x){return x.length>6?x.slice(0,-3):x.length>4?x.slice(0,-2):x.length>3?x.slice(0,-1):x}
+function wordUsed(en,text){
+ const t=' '+String(text).toLowerCase().replace(/[^a-z' ]/g,' ').replace(/\s+/g,' ')+' ';
+ return en.toLowerCase().split('/').some(alt=>{
+  alt=alt.trim();if(!alt)return false;
+  const toks=alt.split(' ').filter(w=>w.length>2&&!STOPW.includes(w));
+  if(!toks.length)return t.includes(' '+alt+' ');
+  return toks.every(w=>t.includes(' '+stemOf(w)));
+ });
+}
+function hashStr(x){let h=0;x=String(x||'');for(let i=0;i<x.length;i++)h=(h*31+x.charCodeAt(i))|0;return h}
+const planSig=d=>hashStr(d.notes)+':'+hashStr(d.words);
+const TOPICS=[['Weekend plans and free time','Планы на выходные и свободное время'],['Food, restaurants and cooking','Еда, кафе и готовка'],['Work, study and daily routine','Работа, учёба и распорядок дня'],['Travel stories and dream trips','Путешествия и поездки мечты'],['Friends, family and relationships','Друзья, семья и отношения'],['Movies, series and music','Фильмы, сериалы и музыка'],['Technology, phones and social media','Технологии, телефоны и соцсети'],['Shopping, money and prices','Покупки, деньги и цены'],['Health, sleep and sport','Здоровье, сон и спорт']];
+function fallbackPlan(words,sig){
+ const k=(Math.floor(Date.now()/864e5)*3)%9,L3=[0,1,2].map(i=>({topic:TOPICS[(k+i)%9][0],topic_ru:TOPICS[(k+i)%9][1],hook:'',structures:[],words:[]}));
+ words.forEach((w,i)=>L3[i%3].words.push(w.en));
+ return{sig,fb:true,lessons:L3};
+}
+async function gemJSON(sys,user){
+ if(!S.key)throw new Error('NOKEY');
+ const body={systemInstruction:{parts:[{text:sys}]},contents:[{role:'user',parts:[{text:user}]}],generationConfig:{temperature:.8,responseMimeType:'application/json'}};
+ let model=S.model,r=await callGen(model,body);
+ if(r.status===404){const m=await pickModel();if(m){S.model=m;save();model=m;r=await callGen(m,body)}}
+ for(let k=0;k<3&&(r.status===503||r.status===500||r.status===429);k++){await new Promise(z=>setTimeout(z,2000*(k+1)));r=await callGen(k>=1?'gemini-flash-lite-latest':model,body)}
+ if(!r.ok)throw new Error('HTTP'+r.status);
+ const j=await r.json();
+ return JSON.parse((j.candidates?.[0]?.content?.parts||[]).map(x=>x.text).join('').replace(/^```json|```$/g,'').trim());
+}
+async function makePlan(d,words,sig){
+ const sys='You design English speaking-practice lessons for a Russian-speaking learner. Reply ONLY with JSON.';
+ const user=`CEFR level: ${S.level}
+LESSON NOTES (what the student studied):
+"""${d.notes.slice(0,9000)}"""
+LEARNED WORDS (index: word):
+${words.map((w,i)=>i+': '+w.en).join('\\n')||'(none)'}
+
+Create EXACTLY 3 speaking lessons for today (each ~10 minutes of live conversation, one topic per lesson).
+- Each lesson has ONE topic that real people genuinely talk about in everyday life (for example: weekend plans, food and cooking, work and studies, travel stories, money and prices, health and sleep, social media and phones, movies and series, friends and family, hobbies, problems and complaints, plans for the future). Make the three topics clearly different and interesting, not textbook-boring.
+- Choose topics where the notes' grammar/phrases and the learned words can be used NATURALLY.
+- Assign EVERY word index to exactly one lesson (where it fits best); keep the groups roughly balanced.
+- For each lesson list up to 4 grammar structures or useful phrases taken FROM THE NOTES that fit its topic (empty list if the notes contain none).
+- "hook": one specific, intriguing opening situation or question in English that starts the conversation.
+JSON: {"lessons":[{"topic_en":string,"topic_ru":string,"hook":string,"structures":[string],"words":[int]}]}`;
+ const o=await gemJSON(sys,user);
+ const ls=(o.lessons||[]).slice(0,3);if(ls.length<3)throw new Error('plan');
+ const used=new Set(),out=ls.map(l=>({topic:String(l.topic_en||'').trim()||'Everyday life',topic_ru:String(l.topic_ru||l.topic_en||'').trim(),hook:String(l.hook||'').trim(),structures:(l.structures||[]).map(String).slice(0,4),words:[]}));
+ ls.forEach((l,i)=>(l.words||[]).forEach(ix=>{ix=+ix;if(Number.isInteger(ix)&&ix>=0&&ix<words.length&&!used.has(ix)){used.add(ix);out[i].words.push(words[ix].en)}}));
+ words.forEach((w,ix)=>{if(!used.has(ix)){let m=0;out.forEach((o2,k)=>{if(o2.words.length<out[m].words.length)m=k});out[m].words.push(w.en);used.add(ix)}});
+ return{sig,fb:false,lessons:out};
+}
+let planBusy=null;
+async function ensurePlan(){
+ const d=day(),sig=planSig(d);
+ if(d.plan&&d.plan.sig===sig&&!d.plan.fb)return d.plan;
+ if(planBusy)return planBusy;
+ planBusy=(async()=>{
+  const words=parseWords(d.words);let plan=null;
+  if(S.key){try{plan=await makePlan(d,words,sig)}catch(e){plan=null}}
+  if(!plan)plan=fallbackPlan(words,sig);
+  d.plan=plan;save();return plan;
+ })();
+ try{return await planBusy}finally{planBusy=null}
+}
+
 /* ---------- HOME ---------- */
 function home(){
  stopAll();
- const d=day(), ready=d.notes.trim()||d.words.trim();
+ const d=day(), ready=d.notes.trim()||d.words.trim(), pl=d.plan&&d.plan.sig===planSig(d)?d.plan:null;
  $('#app').innerHTML=`
  <div class="top"><h1>Speak Up</h1><span class="pill">🔥 ${S.streak}</span><button class="x" onclick="settings()">⚙️</button></div>
  <div class="card"><h3>Мой уровень</h3><div class="levels">${LEVELS.map(l=>`<div class="lv ${S.level==l[0]?'on':''}" onclick="S.level='${l[0]}';save();home()"><b>${l[0]}</b><small>${l[1]}</small></div>`).join('')}</div></div>
  <div class="card"><h3>📚 Материалы на сегодня</h3>
   <div class="mut">${ready?`Конспект: ${d.notes.length} симв. · Слова: ${d.words.split(/\n/).filter(x=>x.trim()).length}`:'Загрузи конспект и слова — по ним строятся уроки'}</div>
   <div style="height:10px"></div><button class="btn blue" onclick="materials()">${ready?'Изменить материалы':'Загрузить материалы'}</button></div>
- <div class="path">${[0,1,2].map(i=>{const st=!ready?'lock':d.done[i]?'done':'';return `<button class="node ${st}" onclick="${ready?`startLesson(${i})`:`toast('Сначала загрузи материалы')`}">${d.done[i]?'⭐':ready?'🎤':'🔒'}<small>Урок ${i+1} · 7 мин</small></button>`}).join('')}</div>
+ <div class="path">${[0,1,2].map(i=>{const st=!ready?'lock':d.done[i]?'done':'';return `<button class="node ${st}" onclick="${ready?`startLesson(${i})`:`toast('Сначала загрузи материалы')`}">${d.done[i]?'⭐':ready?'🎤':'🔒'}<small>Урок ${i+1} · 10 мин${pl&&pl.lessons[i]?'<br><b>'+esc(pl.lessons[i].topic_ru||pl.lessons[i].topic)+'</b>':''}</small></button>`}).join('')}</div>
  <div style="height:20px"></div>`;
 }
 
@@ -118,7 +207,7 @@ async function loadFile(inp,target){
   $('#'+target).value=t;toast('Файл загружен: '+f.name);
  }catch(e){toast('Не удалось прочитать файл. Вставь текст вручную.')}
 }
-function saveMat(){const d=day();d.notes=$('#notes').value;d.words=$('#words').value;save();home()}
+function saveMat(){const d=day();d.notes=$('#notes').value;d.words=$('#words').value;save();home();if(d.notes.trim()||d.words.trim())ensurePlan().then(()=>{if(!L||L.dead)home()})}
 
 /* ---------- SETTINGS ---------- */
 function settings(){
@@ -128,7 +217,7 @@ function settings(){
   <div class="mut">1) Открой aistudio.google.com/apikey и войди в аккаунт Google.<br>2) Нажми «Create API key» (бесплатно, карта не нужна).<br>3) Вставь ключ ниже.</div>
   <label>API-ключ</label><input type="password" id="key" value="${esc(S.key)}" placeholder="AIza...">
   <label>Модель</label><input type="text" id="model" value="${esc(S.model)}">
-  <label>Распознавание моей речи</label><select id="asr"><option value="phone" ${(S.asr||'phone')==='phone'?'selected':''}>Голосовой ввод телефона</option><option value="gemini" ${S.asr==='gemini'?'selected':''}>Gemini (точнее, слова появятся чуть позже)</option></select>
+  <label>Распознавание моей речи</label><select id="asr"><option value="gemini" ${S.asr!=='phone'?'selected':''}>Gemini — рекомендуется (без писков, точнее)</option><option value="phone" ${S.asr==='phone'?'selected':''}>Голосовой ввод телефона (пищит на паузах)</option></select>
   <label>Голос учителя</label><select id="voice">${[['Achernar','Achernar — женский, мягкий'],['Vindemiatrix','Vindemiatrix — женский, нежный'],['Sulafat','Sulafat — женский, тёплый'],['Zephyr','Zephyr — женский, светлый']].map(v=>`<option value="${v[0]}" ${(S.voice||'Achernar')==v[0]?'selected':''}>${v[1]}</option>`).join('')}</select>
   <label style="display:flex;gap:10px;align-items:center;text-transform:none;font-size:15px"><input type="checkbox" id="gv" ${S.gv!==false?'checked':''} style="width:22px;height:22px"> Голос Gemini (если лимит кончится — голос телефона)</label>
   <label>Скорость голоса телефона</label><select id="rate">${[.8,.9,1,1.1].map(r=>`<option ${S.rate==r?'selected':''} value="${r}">${r}x</option>`).join('')}</select></div>
@@ -181,6 +270,7 @@ async function speakGemini(text){
  ensureAudio();
  if(L)thinkOn();setSt&&setSt('Учитель готовит голос…');
  let a;try{a=await geminiAudio(text)}finally{if(L)thinkOff()}
+ if(L&&L.interrupt)return;
  const buf=b64pcm(a.b64,a.rate);
  await new Promise(res=>{const src=actx.createBufferSource();src.buffer=buf;src.connect(actx.destination);curSrc=src;src.onended=()=>{curSrc=null;res()};src.start()});
 }
@@ -246,33 +336,59 @@ function stopAll(){stopNative();stopGemini();try{NTTS()&&NTTS().stop()}catch(e){
 /* ---------- LESSON ---------- */
 let L=null;
 function elapsed(){const n=Date.now();return n-L.start-L.pauseTotal-(L.pauseStart?n-L.pauseStart:0)}
-function thinkOn(){if(!L.pauseStart)L.pauseStart=Date.now()}
-function thinkOff(){if(L.pauseStart){L.pauseTotal+=Date.now()-L.pauseStart;L.pauseStart=0}}
-function startLesson(i){
+function thinkOn(){L.holds=(L.holds||0)+1;if(L.holds===1)L.pauseStart=Date.now()}
+function thinkOff(){if(!L.holds)return;L.holds--;if(L.holds===0&&L.pauseStart){L.pauseTotal+=Date.now()-L.pauseStart;L.pauseStart=0}}
+function waitResume(){return L.paused?new Promise(r=>{(L.waiters=L.waiters||[]).push(r)}):Promise.resolve()}
+function pauseLesson(){
+ if(!L||L.dead||L.paused||L.finished)return;
+ L.paused=true;thinkOn();
+ abortRec();
+ if(L.speaking){L.replay=L.lastReply;L.interrupt=true;L.autoListen=false}
+ stopVoices();
+ const o=$('#pov');if(o)o.style.display='flex';
+}
+function resumeLesson(){
+ if(!L||!L.paused)return;
+ L.paused=false;thinkOff();
+ const o=$('#pov');if(o)o.style.display='none';
+ (L.waiters||[]).splice(0).forEach(r=>r());
+}
+let starting=false;
+async function startLesson(i){
+ if(starting)return;starting=true;
+ try{
  ensureAudio();
- L={pauseTotal:0,pauseStart:0,i,hist:[],errors:[],start:Date.now(),busy:false,dead:false,wrapped:false,finished:false,ru:false,timer:null,turns:0};
+ const d0=day();
+ if(!d0.plan||d0.plan.sig!==planSig(d0)||d0.plan.fb)$('#app').innerHTML='<div class="big"><div class="e">📝</div><h2 style="font-weight:900">Подбираю темы уроков…</h2><div class="mut">Учитываю твой конспект и слова</div></div>';
+ const plan=await ensurePlan(),P=plan.lessons[i]||plan.lessons[0];
+ L={pauseTotal:0,pauseStart:0,holds:0,P,targets:P.words.slice(),used:new Set(),i,hist:[],errors:[],start:Date.now(),busy:false,dead:false,wrapped:false,finished:false,ru:false,timer:null,turns:0};
  $('#app').innerHTML=`<div class="lesson">
-  <div class="lhead"><button class="x" onclick="quit()">✕</button><div class="bar"><i id="bar"></i></div><span class="pill" id="clock">7:00</span></div>
+  <div class="lhead"><button class="x" onclick="quit()">✕</button><div class="bar"><i id="bar"></i></div><span class="pill" id="wc"></span><span class="pill" id="clock">10:00</span><button class="x" style="font-size:22px" onclick="pauseLesson()">⏸</button></div>
   <div class="chat" id="chat"></div>
   <div class="dock">
    <div class="status" id="st"></div>
    <div class="row" style="align-items:center;justify-content:center;gap:14px">
     <button class="btn ghost small" onclick="hint()">💡 Подсказка</button>
     <button class="mic" id="mic" onclick="micTap()">🎤</button>
-    <button class="btn ghost small" onclick="ruMode()">🇷🇺 Не знаю как сказать</button>
+    <button class="btn ghost small" onclick="askMode()">❓ Вопрос учителю</button>
    </div>
    <div class="row"><input type="text" id="tx" placeholder="Или напиши ответ..." onkeydown="if(event.key==='Enter')sendText()"><button class="btn blue small" style="flex:none;width:auto" onclick="sendText()">➤</button></div>
   </div></div>`;
+ document.querySelector('.lesson').insertAdjacentHTML('beforeend','<div class="pauseov" id="pov"><div class="e">⏸</div><h2 style="margin:0;font-weight:900">Пауза</h2><div class="mut">Время остановлено, микрофон выключен</div><button class="btn" onclick="resumeLesson()">Продолжить</button><button class="btn ghost" onclick="quit()">Выйти из урока</button></div>');
+ bubble('topic','🎯 Тема: <b>'+esc(P.topic_ru||P.topic)+'</b>'+(P.topic_ru&&P.topic?'<br>'+esc(P.topic):''));
+ updWc();
  L.timer=setInterval(tick,1000);
  turn(null);
+ }finally{starting=false}
 }
+function updWc(){const e=$('#wc');if(e&&L&&L.targets&&L.targets.length)e.textContent='📘 '+L.used.size+'/'+L.targets.length}
 function quit(){if(confirm('Выйти из урока? Прогресс не сохранится.')){stopAll();home()}}
 function tick(){
  if(!L||L.dead)return;
  const s=Math.floor(elapsed()/1000),left=Math.max(0,LESSON_LEN-s);
  $('#clock').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
  $('#bar').style.width=Math.min(100,s/LESSON_LEN*100)+'%';
- if(s>=LESSON_LEN-60)L.wrapped=true;
+ if(s>=LESSON_LEN-90)L.wrapped=true;
  if(s>=LESSON_LEN+20&&!L.busy&&!L.finished){L.finished=true;finish()}
 }
 function setSt(t){const e=$('#st');if(e)e.textContent=t}
@@ -280,24 +396,28 @@ function scroll(){const c=$('#chat');if(c)c.scrollTop=c.scrollHeight}
 function bubble(cls,html){const c=$('#chat'),d=document.createElement('div');d.className=cls;d.innerHTML=html;c.appendChild(d);scroll();return d}
 
 function system(){
- const d=day();
+ const d=day(),P=L.P||{},targets=L.targets||[],left=targets.filter(w=>!L.used.has(w));
  return `You are a friendly, patient native English teacher having a LIVE spoken conversation with a Russian-speaking student. CEFR level: ${S.level}. Adapt vocabulary and grammar strictly to this level.
-${FOCUS[L.i]}
-Lesson length: 7 minutes. Elapsed: ${Math.round(elapsed()/1000)}s.${L.wrapped?' The lesson is almost over: wrap up warmly within the next replies and say goodbye.':''}
+LESSON ${L.i+1} OF 3. The ENTIRE lesson stays on ONE topic: "${P.topic||'everyday life'}". ${P.hook?'Opening idea: '+P.hook:''}
+Lesson length: 10 minutes. Elapsed: ${Math.round(elapsed()/1000)}s.${L.wrapped?' The lesson is almost over: make sure the remaining target words get used, then wrap up warmly and say goodbye within the next 2-3 replies.':''}
+TARGET WORDS for this lesson (${targets.length}): ${targets.join(', ')||'(none)'}
+NOT YET USED BY THE STUDENT (${left.length}): ${left.join(', ')||'none, all used: just keep talking naturally on the topic'}
+TARGET STRUCTURES / PHRASES from the student's notes: ${(P.structures||[]).join(' | ')||'use the grammar from the notes below'}
 STUDENT'S LESSON NOTES (from other platforms):
 """${d.notes.slice(0,9000)}"""
-WORDS THE STUDENT HAS LEARNED:
-"""${d.words.slice(0,3000)}"""
 RULES:
 - Speak like a real person: 1-3 short sentences per turn, react to what the student said, then ask ONE question or move the dialogue forward. No lists, no markdown, no emojis in "reply".
-- Build a meaningful dialogue around the notes/words; reuse target words and structures so the student must use them.
+- Stay on the lesson topic the whole time; never jump to unrelated subjects. Develop it the way real people talk: personal experience, opinions, short stories, hypotheticals ("what would you do if..."), small disagreements, follow-up questions.
+- Every reply must create a natural need for 1-2 of the NOT YET USED target words or structures: ask a question whose natural answer uses them, and you may model a word yourself inside a normal sentence. Never read lists, never say "use the word X", and do not give the word away if the student can recall it.
+- Plan the 10 minutes (about 15-20 student turns) so that ALL target words and structures are used by the end. When many words are left, prioritize them; when little time is left, steer directly toward the missing ones.
 - The text comes from speech recognition: it may contain stray words picked up from YOUR previous sentence (echo). Never flag such echoed fragments as errors; if a message is mostly your own words repeated, just continue the dialogue.
 - In "errors", "wrong" must be the SMALLEST fragment that is actually wrong (1-4 words), never the whole sentence unless every word is wrong; "right" is that same fragment corrected.
 - Find EVERY mistake in the student's last message (grammar, word choice, prepositions, articles, tense, word order, clearly wrong pronunciation-like spellings). Ignore only capitalization/punctuation, as it's speech. Do not invent errors.
-- If the student wrote Russian because they don't know how to say something, put the natural English phrase and a short explanation IN RUSSIAN into "hint", and in "reply" gently invite them to try saying it in English.
+- HELP REQUESTS: if the student asks how to say something in English, what a word or phrase means, or says they don't know how to answer (in Russian or in English; or the message is marked [HELP REQUEST]; or they speak Russian), do NOT treat it as an answer. In "hint" write, IN RUSSIAN, the English word/phrase they need (1-2 variants) with a very short explanation and one example sentence. In "reply" (English, spoken aloud) first give the key English phrase naturally, e.g. You can say "...". and then ASK YOUR PREVIOUS QUESTION AGAIN so the student can answer it using that phrase. Keep "errors" [] for help requests and do not change the topic.
 - If the message is "[HINT]" the student wants help answering: put 2 example answers suitable for their level in "hint" and repeat/rephrase your last question in "reply".
 - If the student's message is an AUDIO recording, listen carefully and put an EXACT VERBATIM transcript of what they said into "heard": keep every grammar mistake and wrong word exactly as spoken, never correct or improve it, no need for punctuation; if they speak Russian, write it in Cyrillic. If the audio is silent, only noise, or unintelligible, set "heard" to "" and leave "reply" empty and "errors" []. For text messages, set "heard" to "".
-- Respond ONLY with JSON: {"heard":string,"reply":string,"errors":[{"wrong":"exact fragment from the student's message","right":"corrected fragment","note":"very short explanation in Russian"}],"hint":string}
+- Respond ONLY with JSON: {"heard":string,"reply":string,"errors":[{"wrong":"exact fragment from the student's message","right":"corrected fragment","note":"very short explanation in Russian"}],"hint":string,"used":[string]}
+- "used": list the TARGET WORDS/phrases (exactly as written in the target list) that the student's last message actually contains in ANY grammatical form (including irregular forms like gave for give); [] if none, and [] for help requests.
 - "errors" must be [] if there are no mistakes. "hint" is "" unless needed.`;
 }
 async function callGen(model,body){return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(S.key)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
@@ -313,7 +433,7 @@ async function pickModel(){
 async function llm(userMsg){
  if(!S.key){throw new Error('NOKEY')}
  const isAudio=userMsg&&typeof userMsg==='object';
- const parts=isAudio?[{inlineData:{mimeType:userMsg.audio.mime,data:userMsg.audio.b64}},{text:'(The student answered by voice; the audio is attached.'+(userMsg.audio.ru?' They may be speaking Russian because they do not know how to say something in English.':'')+')'}]:[{text:userMsg}];
+ const parts=isAudio?[{inlineData:{mimeType:userMsg.audio.mime,data:userMsg.audio.b64}},{text:'(The student answered by voice; the audio is attached.'+(userMsg.audio.ask?' This is a HELP REQUEST: the student is asking, in Russian or English, how to say something or what something means; answer it, then ask your previous question again.':'')+(userMsg.audio.ru?' They may be speaking Russian because they do not know how to say something in English.':'')+')'}]:[{text:userMsg}];
  const entry={role:'user',parts};L.hist.push(entry);
  try{
   const body={systemInstruction:{parts:[{text:system()}]},contents:L.hist,generationConfig:{temperature:.8,responseMimeType:'application/json'}};
@@ -375,14 +495,19 @@ function fixHtml(e){
 
 async function turn(userText,hidden,audio){
  if(L.busy||L.dead)return;L.busy=true;
+ const askFlag=!!L.ask;L.ask=false;
+ if(L.last&&L.last.row){L.last.row.remove();L.last.row=null}
+ const T={hist:L.hist.length,errCount:L.errors.length,turns:L.turns,nodes:[],ask:askFlag,text:'',row:null,used:new Set(L.used||[])};
  let meBubble=null;
  if(userText&&!hidden)meBubble=bubble('msg me',esc(userText));
  if(audio)meBubble=bubble('msg me interim','🎙 Распознаю речь…');
  setSt('Учитель думает… (время на паузе)');setMic('busy');thinkOn();
  try{
-  const msg=audio?{audio}:userText===null?'[START] Begin the lesson: greet the student briefly and ask the first question.':hidden?userText:(hasRu(userText)?'[Student spoke Russian] ':'')+userText;
+  if(audio)audio.ask=askFlag;
+  const msg=audio?{audio}:userText===null?'[START] Begin the lesson: greet the student briefly and ask the first question.':hidden?userText:(askFlag?'[HELP REQUEST: the student is asking how to say something or what something means; answer it, then ask your previous question again] ':'')+(hasRu(userText)?'[Student spoke Russian] ':'')+userText;
   let o;try{o=await llm(msg)}finally{thinkOff()}
   if(L.dead)return;
+  await waitResume();if(L.dead)return;
   if(audio){
    userText=(o.heard||'').trim();
    if(!userText){
@@ -393,16 +518,21 @@ async function turn(userText,hidden,audio){
   }
   if(meBubble){
    const errs=(o.errors||[]).filter(e=>e&&e.wrong&&e.right);
-   if(errs.length){meBubble.innerHTML=hl(userText,errs);errs.forEach(e=>L.errors.push(e));
-    bubble('fix',errs.map(fixHtml).join(''))}
-   else if(!hasRu(userText))bubble('ok','✓ Без ошибок!');
+   T.nodes.push(meBubble);T.text=userText;
+   if(!askFlag&&!hasRu(userText)){(L.targets||[]).forEach(w=>{if(!L.used.has(w)&&wordUsed(w,userText))L.used.add(w)});(Array.isArray(o.used)?o.used:[]).forEach(w=>{const m=(L.targets||[]).find(t=>t.toLowerCase()===String(w).toLowerCase().trim());if(m)L.used.add(m)});updWc()}
+   if(errs.length&&!askFlag){meBubble.innerHTML=hl(userText,errs);errs.forEach(e=>L.errors.push(e));
+    T.nodes.push(bubble('fix',errs.map(fixHtml).join('')))}
+   else if(!hasRu(userText)&&!askFlag)T.nodes.push(bubble('ok','✓ Без ошибок!'));
+   T.row=bubble('editrow','<button class="edit" onclick="openEdit()">✏️ Исправить</button>');T.nodes.push(T.row);
+   L.last=T;
   }
-  if(o.hint)bubble('hint','💡 '+esc(o.hint).replace(/\n/g,'<br>'));
-  const b=bubble('msg bot','🔊 '+esc(o.reply));b.onclick=()=>speak(o.reply);
+  if(o.hint)T.nodes.push(bubble('hint','💡 '+esc(o.hint).replace(/\n/g,'<br>')));
+  const b=bubble('msg bot','🔊 '+esc(o.reply));b.onclick=()=>speak(o.reply);T.nodes.push(b);
   L.turns++;
   setSt('Учитель говорит… (нажми 🎤, чтобы перебить)');
-  L.speaking=true;L.interrupt=false;setMic('');
+  L.lastReply=o.reply;L.speaking=true;L.interrupt=false;setMic('');
   try{await speak(o.reply)}finally{L.speaking=false}
+  if(L.replay){await waitResume();const rt=L.replay;L.replay=null;if(!L.dead){L.interrupt=false;L.speaking=true;try{await speak(rt)}finally{L.speaking=false}}}
   L.busy=false;
   if(L.dead)return;
   if(L.wrapped&&L.turns>2&&/bye|see you|goodbye|great job|well done/i.test(o.reply)&&!L.finished){L.finished=true;setTimeout(finish,600);return}
@@ -441,10 +571,29 @@ function abortRec(){
  if(L.R){L.R.done=true;L.R.stop=true}
  stopNative();try{rec&&rec.abort()}catch(e){};rec=null;setMic('');
 }
-function ruMode(){
- if(L.speaking){L.ru=true;L.interrupt=true;L.autoListen=true;stopVoices();toast('Говори по-русски — я подскажу, как это сказать');return}
+function askMode(){
+ const msg='Задай вопрос по-русски или по-английски, например: «Как сказать "неуверенно"?»';
+ if(L.speaking){L.ask=true;L.ru=S.asr!=='gemini';L.interrupt=true;L.autoListen=true;stopVoices();toast(msg);return}
  if(L.busy)return;
- abortRec();L.ru=true;toast('Говори по-русски — я подскажу, как это сказать');listen();
+ abortRec();L.ask=true;L.ru=S.asr!=='gemini';toast(msg);listen();
+}
+function openEdit(){
+ const T=L.last;if(!T||!T.row)return;
+ abortRec();
+ T.row.style.alignSelf='stretch';
+ T.row.innerHTML='<textarea id="edtx"></textarea><div class="row"><button class="btn small" onclick="submitEdit()">Отправить исправленное</button><button class="btn ghost small" onclick="closeEdit()">Отмена</button></div>';
+ const t=$('#edtx');t.value=T.text;t.focus();scroll();
+}
+function closeEdit(){const T=L.last;if(T&&T.row){T.row.style.alignSelf='';T.row.innerHTML='<button class="edit" onclick="openEdit()">✏️ Исправить</button>'}}
+async function submitEdit(){
+ const T=L.last,t=($('#edtx')||{}).value;if(!T||!t||!t.trim())return;
+ L.interrupt=true;L.autoListen=false;stopVoices();
+ for(let i=0;i<40&&L.busy;i++)await new Promise(z=>setTimeout(z,100));
+ if(L.busy){toast('Подожди секунду и нажми ещё раз');return}
+ T.nodes.forEach(n=>n.remove());
+ L.hist.splice(T.hist);L.errors.length=T.errCount;L.turns=T.turns;L.last=null;L.used=new Set(T.used);updWc();
+ L.ask=T.ask;
+ turn(t.trim());
 }
 let gRec=null;
 function down(f,from,to){if(from===to)return f;const r=from/to,n=Math.floor(f.length/r),o=new Float32Array(n);for(let i=0;i<n;i++){const q=i*r,i0=Math.floor(q),i1=Math.min(i0+1,f.length-1),t=q-i0;o[i]=f[i0]*(1-t)+f[i1]*t}return o}
@@ -466,7 +615,7 @@ async function startGeminiRec(ru){
  proc.onaudioprocess=e=>{if(!g.done)g.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)))};
  src.connect(proc);proc.connect(gain);gain.connect(actx.destination);
  g.bub=bubble('msg me interim','🎙 Идёт запись…');
- g.timer=setTimeout(()=>{if(gRec===g)finishGeminiRec()},60000);
+ g.timer=setTimeout(()=>{if(gRec===g)finishGeminiRec()},180000);
  setMic('rec');setSt(ru?'Говори по-русски… нажми 🎤, когда закончишь':REC_TEXT);
 }
 function finishGeminiRec(){
@@ -508,7 +657,7 @@ async function listenNative(lang){
 function listen(){
  if(L.dead||L.busy)return;
  const lang=L.ru?'ru-RU':'en-US';L.ru=false;
- if(S.asr==='gemini'&&S.key&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){startGeminiRec(lang==='ru-RU');return}
+ if(S.asr!=='phone'&&S.key&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){startGeminiRec(lang==='ru-RU');return}
  if(NATIVE&&NSR()){listenNative(lang);return}
  if(!SR){setSt('Голосовой ввод не поддерживается. Пиши текстом.');return}
  const R=L.R={acc:'',last:'',stop:false,done:false};let interim=null;
@@ -540,9 +689,10 @@ async function finish(){
  if(S.last!==today()){const y=new Date(Date.now()-864e5),ys=y.getFullYear()+'-'+String(y.getMonth()+1).padStart(2,'0')+'-'+String(y.getDate()).padStart(2,'0');S.streak=S.last===ys?S.streak+1:1;S.last=today()}
  save();
  const seen=new Set(),u=L.errors.filter(e=>{const k=e.wrong+e.right;if(seen.has(k))return false;seen.add(k);return true});
- const n=L.i;
+ const n=L.i,miss=(L.targets||[]).filter(w=>!L.used.has(w));
  $('#app').innerHTML=`<div class="big"><div class="e">🎉</div><h2 style="font-weight:900">Урок ${n+1} пройден!</h2>
- <div class="mut">Реплик: ${L.turns} · Ошибок: ${L.errors.length}</div></div>
+ <div class="mut">Реплик: ${L.turns} · Ошибок: ${L.errors.length} · Слов использовано: ${L.used.size}/${(L.targets||[]).length}</div></div>
+ ${miss.length?`<div class="card"><h3>Не успели прозвучать</h3><div class="mut">${miss.map(esc).join(", ")}</div></div>`:""}
  <div class="card"><h3>Разбор ошибок</h3>${u.length?`<ul class="errs">${u.map(e=>`<li><span style="color:var(--r);text-decoration:line-through">${esc(e.wrong)}</span> → <span style="color:var(--gd)">${esc(e.right)}</span>${e.note?`<div class="mut">${esc(e.note)}</div>`:''}</li>`).join('')}</ul>`:'<div class="mut">Ошибок не было — отлично!</div>'}</div>
  <div class="card"><button class="btn" onclick="home()">Продолжить</button></div>`;
  L.dead=true;
