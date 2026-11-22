@@ -128,15 +128,19 @@ function settings(){
   <div class="mut">1) Открой aistudio.google.com/apikey и войди в аккаунт Google.<br>2) Нажми «Create API key» (бесплатно, карта не нужна).<br>3) Вставь ключ ниже.</div>
   <label>API-ключ</label><input type="password" id="key" value="${esc(S.key)}" placeholder="AIza...">
   <label>Модель</label><input type="text" id="model" value="${esc(S.model)}">
+  <label>Распознавание моей речи</label><select id="asr"><option value="phone" ${(S.asr||'phone')==='phone'?'selected':''}>Голосовой ввод телефона</option><option value="gemini" ${S.asr==='gemini'?'selected':''}>Gemini (точнее, слова появятся чуть позже)</option></select>
   <label>Голос учителя</label><select id="voice">${[['Achernar','Achernar — женский, мягкий'],['Vindemiatrix','Vindemiatrix — женский, нежный'],['Sulafat','Sulafat — женский, тёплый'],['Zephyr','Zephyr — женский, светлый']].map(v=>`<option value="${v[0]}" ${(S.voice||'Achernar')==v[0]?'selected':''}>${v[1]}</option>`).join('')}</select>
   <label style="display:flex;gap:10px;align-items:center;text-transform:none;font-size:15px"><input type="checkbox" id="gv" ${S.gv!==false?'checked':''} style="width:22px;height:22px"> Голос Gemini (если лимит кончится — голос телефона)</label>
   <label>Скорость голоса телефона</label><select id="rate">${[.8,.9,1,1.1].map(r=>`<option ${S.rate==r?'selected':''} value="${r}">${r}x</option>`).join('')}</select></div>
+ <div class="card"><h3>🔊 Проверка голоса</h3>
+  <button class="btn ghost" onclick="testGemini()">Проверить голос Gemini</button>
+  <div style="height:10px"></div><button class="btn ghost" onclick="testPhone()">Проверить голос телефона</button></div>
  <div class="card"><h3>💾 Резервная копия прогресса</h3>
   <div class="mut">Прогресс хранится в приложении. Перед удалением или переустановкой скопируй копию и сохрани её в заметках.</div>
   <div style="height:10px"></div><button class="btn ghost" onclick="exportData()">Скопировать копию</button>
   <label>Восстановить из копии</label><textarea id="imp" placeholder="Вставь сюда сохранённую копию"></textarea>
   <div style="height:10px"></div><button class="btn ghost" onclick="importData()">Восстановить</button></div>
- <div class="card"><button class="btn" onclick="S.key=$('#key').value.trim();S.model=$('#model').value.trim()||'gemini-flash-latest';S.voice=$('#voice').value;S.gv=$('#gv').checked;S.rate=+$('#rate').value;save();home()">Сохранить</button></div>`;
+ <div class="card"><button class="btn" onclick="S.key=$('#key').value.trim();S.model=$('#model').value.trim()||'gemini-flash-latest';S.voice=$('#voice').value;S.gv=$('#gv').checked;S.asr=$('#asr').value;S.rate=+$('#rate').value;save();home()">Сохранить</button></div>`;
 }
 
 function exportData(){const t=JSON.stringify(S);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Копия скопирована в буфер обмена')).catch(()=>{const a=$('#imp');a.value=t;a.select();toast('Скопируй текст из поля ниже вручную')})}
@@ -188,17 +192,40 @@ function speakWeb(text){return new Promise(res=>{
  const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=S.rate;const v=pickVoice();if(v)u.voice=v;
  u.onend=u.onerror=()=>res();speechSynthesis.speak(u);
 })}
+async function speakPhone(text){
+ const native=window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()&&NTTS();
+ if(native){
+  let lastErr='';
+  for(const lang of ['en-US','en-GB','en']){
+   const t0=Date.now();
+   try{
+    try{await NTTS().stop()}catch(e){}
+    await NTTS().speak({text,lang,rate:S.rate,pitch:1,volume:1,queueStrategy:0});
+    if(L&&L.interrupt)return;
+    if(Date.now()-t0>250||text.length<10)return;
+    lastErr='голос завершился мгновенно, без звука';
+   }catch(e){if(L&&L.interrupt)return;lastErr=(e&&(e.message||e.errorMessage))||String(e)}
+  }
+  let info='';try{const r=await NTTS().getSupportedLanguages();info=' Английских языков в системе: '+(r.languages||[]).filter(x=>/^en/i.test(x)).length+'.'}catch(e){}
+  toast('Голос телефона не работает ('+lastErr+').'+info+' Установи «Синтез речи Google» и скачай английский голос.');
+  return;
+ }
+ return speakWeb(text);
+}
 async function speak(text){
  if(S.gv!==false&&S.key&&Date.now()>ttsBackoff){
   try{await speakGemini(text);return}
-  catch(e){stopGemini();if(L&&L.interrupt)return;ttsBackoff=Date.now()+60000;toast('Голос Gemini недоступен (лимит?) — пока говорит голос телефона')}
+  catch(e){stopGemini();if(L&&L.interrupt)return;ttsBackoff=Date.now()+60000;toast('Голос Gemini недоступен ('+(e.message||'ошибка')+') — говорит голос телефона')}
  }
- if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()&&NTTS()){
-  try{await NTTS().stop()}catch(e){}
-  try{await NTTS().speak({text,lang:'en-US',rate:S.rate,pitch:1,volume:1,category:'playback',queueStrategy:0});return}
-  catch(e){if(L&&L.interrupt)return;toast('Голос недоступен: установи «Синтез речи Google» и английский голос в настройках телефона')}
- }
- return speakWeb(text);
+ return speakPhone(text);
+}
+async function testPhone(){toast('Проверяю голос телефона…');await speakPhone('Hello! This is a test of the phone voice.');}
+async function testGemini(){
+ S.key=($('#key').value||'').trim()||S.key;S.voice=$('#voice').value;
+ if(!S.key){toast('Сначала вставь API-ключ');return}
+ toast('Проверяю голос Gemini…');
+ try{ensureAudio();await speakGemini('Hello! This is a test of the Gemini voice.');toast('Голос Gemini работает ✓')}
+ catch(e){toast('Голос Gemini не работает: '+(e.message||e)+'. Если TTS429 — лимит озвучки на сегодня исчерпан.')}
 }
 function stopNative(){if(nativeActive){nativeActive=false;if(L&&L.R){L.R.done=true;L.R.stop=true}try{NSR().stop();NSR().removeAllListeners()}catch(e){}}}
 function stopAll(){stopNative();stopGemini();try{NTTS()&&NTTS().stop()}catch(e){}clearInterval(L&&L.timer);try{speechSynthesis.cancel()}catch(e){};try{rec&&rec.abort()}catch(e){};rec=null;if(L)L.dead=true}
@@ -256,7 +283,8 @@ RULES:
 - Find EVERY mistake in the student's last message (grammar, word choice, prepositions, articles, tense, word order, clearly wrong pronunciation-like spellings). Ignore only capitalization/punctuation, as it's speech. Do not invent errors.
 - If the student wrote Russian because they don't know how to say something, put the natural English phrase and a short explanation IN RUSSIAN into "hint", and in "reply" gently invite them to try saying it in English.
 - If the message is "[HINT]" the student wants help answering: put 2 example answers suitable for their level in "hint" and repeat/rephrase your last question in "reply".
-- Respond ONLY with JSON: {"reply":string,"errors":[{"wrong":"exact fragment from student's message","right":"corrected fragment","note":"very short explanation in Russian"}],"hint":string}
+- If the student's message is an AUDIO recording, listen carefully and put an EXACT VERBATIM transcript of what they said into "heard": keep every grammar mistake and wrong word exactly as spoken, never correct or improve it, no need for punctuation; if they speak Russian, write it in Cyrillic. If the audio is silent, only noise, or unintelligible, set "heard" to "" and leave "reply" empty and "errors" []. For text messages, set "heard" to "".
+- Respond ONLY with JSON: {"heard":string,"reply":string,"errors":[{"wrong":"exact fragment from the student's message","right":"corrected fragment","note":"very short explanation in Russian"}],"hint":string}
 - "errors" must be [] if there are no mistakes. "hint" is "" unless needed.`;
 }
 async function callGen(model,body){return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(S.key)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
@@ -271,25 +299,31 @@ async function pickModel(){
 }
 async function llm(userMsg){
  if(!S.key){throw new Error('NOKEY')}
- L.hist.push({role:'user',parts:[{text:userMsg}]});
- const body={systemInstruction:{parts:[{text:system()}]},contents:L.hist,generationConfig:{temperature:.8,responseMimeType:'application/json'}};
- let r=await callGen(S.model,body);
- if(r.status===404||r.status===400&&!S.modelChecked){
-  const m=await pickModel();
-  if(m&&m!==S.model){S.model=m;save();r=await callGen(m,body)}
- }
- for(let k=0;k<4&&(r.status===503||r.status===500||r.status===429&&k<1);k++){
-  setSt('Сервис Google перегружен, пробую ещё раз…');
-  await new Promise(z=>setTimeout(z,2000*(k+1)));
-  r=await callGen(k>=2?'gemini-flash-lite-latest':S.model,body);
- }
- if(!r.ok){L.hist.pop();throw new Error(r.status===429?'LIMIT':r.status===400||r.status===403?'KEY':'HTTP'+r.status)}
- const j=await r.json();
- let t=j.candidates?.[0]?.content?.parts?.map(p=>p.text).join('')||'';
- t=t.replace(/^```json|```$/g,'').trim();
- let o;try{o=JSON.parse(t)}catch(e){o={reply:t,errors:[],hint:''}}
- L.hist.push({role:'model',parts:[{text:o.reply||''}]});
- return o;
+ const isAudio=userMsg&&typeof userMsg==='object';
+ const parts=isAudio?[{inlineData:{mimeType:userMsg.audio.mime,data:userMsg.audio.b64}},{text:'(The student answered by voice; the audio is attached.'+(userMsg.audio.ru?' They may be speaking Russian because they do not know how to say something in English.':'')+')'}]:[{text:userMsg}];
+ const entry={role:'user',parts};L.hist.push(entry);
+ try{
+  const body={systemInstruction:{parts:[{text:system()}]},contents:L.hist,generationConfig:{temperature:.8,responseMimeType:'application/json'}};
+  let r=await callGen(S.model,body);
+  if(r.status===404||r.status===400&&!S.modelChecked){
+   const m=await pickModel();
+   if(m&&m!==S.model){S.model=m;save();r=await callGen(m,body)}
+  }
+  for(let k=0;k<4&&(r.status===503||r.status===500||r.status===429&&k<1);k++){
+   setSt('Сервис Google перегружен, пробую ещё раз…');
+   await new Promise(z=>setTimeout(z,2000*(k+1)));
+   r=await callGen(k>=2?'gemini-flash-lite-latest':S.model,body);
+  }
+  if(!r.ok)throw new Error(r.status===429?'LIMIT':r.status===400||r.status===403?'KEY':'HTTP'+r.status);
+  const j=await r.json();
+  let t=j.candidates?.[0]?.content?.parts?.map(p=>p.text).join('')||'';
+  t=t.replace(/^```json|```$/g,'').trim();
+  let o;try{o=JSON.parse(t)}catch(e){o={reply:t,errors:[],hint:'',heard:''}}
+  const i=L.hist.indexOf(entry);
+  if(isAudio&&i>=0)L.hist[i]={role:'user',parts:[{text:(o.heard||'').trim()||'(unintelligible)'}]};
+  L.hist.push({role:'model',parts:[{text:o.reply||''}]});
+  return o;
+ }catch(e){const i=L.hist.indexOf(entry);if(i>=0)L.hist.splice(i);throw e}
 }
 const hasRu=s=>/[а-яё]/i.test(s);
 const tokz=x=>String(x).split(/\s+/).filter(Boolean);
@@ -299,6 +333,14 @@ function lcsKeep(A,B){const n=A.length,m=B.length,d=Array.from({length:n+1},()=>
  const ka=new Array(n).fill(false),kb=new Array(m).fill(false);let i=0,j=0;
  while(i<n&&j<m){if(A[i]===B[j]){ka[i]=kb[j]=true;i++;j++}else if(d[i+1][j]>=d[i][j+1])i++;else j++}
  return[ka,kb]}
+function joinText(a,b){a=(a||'').trim();b=(b||'').trim();if(!b)return a;if(!a)return b;
+ const al=a.toLowerCase(),bl=b.toLowerCase();
+ if(al.includes(bl))return a;if(bl.includes(al))return b;return a+' '+b}
+function dedupeText(t){
+ const w=String(t).split(/\s+/).filter(Boolean);
+ for(let n=Math.floor(w.length/2);n>=2;n--){for(let i=0;i+2*n<=w.length;i++){
+  if(w.slice(i,i+n).map(nrm).join(' ')===w.slice(i+n,i+2*n).map(nrm).join(' ')){w.splice(i+n,n);i--}}}
+ return w.join(' ')}
 function hl(text,errs){
  const T=tokz(text),bad=new Array(T.length).fill(false);
  errs.forEach(e=>{
@@ -318,15 +360,24 @@ function fixHtml(e){
  return `<div>${L1} → ${R1}${e.note?`<small>${esc(e.note)}</small>`:''}</div>`;
 }
 
-async function turn(userText,hidden){
+async function turn(userText,hidden,audio){
  if(L.busy||L.dead)return;L.busy=true;
  let meBubble=null;
  if(userText&&!hidden)meBubble=bubble('msg me',esc(userText));
+ if(audio)meBubble=bubble('msg me interim','🎙 Распознаю речь…');
  setSt('Учитель думает… (время на паузе)');setMic('busy');thinkOn();
  try{
-  const msg=userText===null?'[START] Begin the lesson: greet the student briefly and ask the first question.':hidden?userText:(hasRu(userText)?'[Student spoke Russian] ':'')+userText;
+  const msg=audio?{audio}:userText===null?'[START] Begin the lesson: greet the student briefly and ask the first question.':hidden?userText:(hasRu(userText)?'[Student spoke Russian] ':'')+userText;
   let o;try{o=await llm(msg)}finally{thinkOff()}
   if(L.dead)return;
+  if(audio){
+   userText=(o.heard||'').trim();
+   if(!userText){
+    meBubble.remove();meBubble=null;L.hist.splice(-2);L.busy=false;setMic('');
+    setSt('Не расслышала. Нажми 🎤 и скажи ещё раз.');return;
+   }
+   meBubble.className='msg me';meBubble.textContent=userText;
+  }
   if(meBubble){
    const errs=(o.errors||[]).filter(e=>e&&e.wrong&&e.right);
    if(errs.length){meBubble.innerHTML=hl(userText,errs);errs.forEach(e=>L.errors.push(e));
@@ -345,10 +396,10 @@ async function turn(userText,hidden){
   if(L.autoListen){L.autoListen=false;listen()}
   else{setMic('');setSt('Нажми 🎤 и отвечай. Нажми ещё раз, когда закончишь.')}
  }catch(e){
-  L.busy=false;setMic('');
+  L.busy=false;setMic('');if(audio&&meBubble){meBubble.remove();meBubble=null}
   const m={NOKEY:'Добавь API-ключ в настройках ⚙️ (главный экран).',LIMIT:'Бесплатный лимит на минуту исчерпан. Подожди 30–60 секунд и повтори.',KEY:'Ключ не подошёл. Проверь его в настройках.',HTTP503:'Серверы Google сейчас перегружены. Подожди минуту и нажми 🎤 или отправь реплику ещё раз.',HTTP500:'Сбой на стороне Google. Попробуй ещё раз через минуту.'}[e.message]||'Ошибка сети или сервиса ('+e.message+'). Попробуй ещё раз.';
   toast(m);setSt(m);
-  if(userText&&meBubble){L.retry=userText;meBubble.insertAdjacentHTML('beforeend',' <small class="mut">(не отправлено — нажми 🎤 или Enter)</small>')}
+  if(userText&&meBubble&&!audio){L.retry=userText;meBubble.insertAdjacentHTML('beforeend',' <small class="mut">(не отправлено — нажми 🎤 или Enter)</small>')}
   if(userText===null){L.retry=null;L.needStart=true}
  }
 }
@@ -357,7 +408,7 @@ const NATIVE=window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePla
 const NSR=()=>window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.SpeechRecognition;
 let nativeActive=false;
 function stopVoices(){stopGemini();try{NTTS()&&NTTS().stop()}catch(e){};try{speechSynthesis.cancel()}catch(e){}}
-function recording(){return nativeActive||!!rec}
+function recording(){return nativeActive||!!rec||!!gRec}
 function micTap(){
  if(L.needStart){L.needStart=false;turn(null);return}
  if(L.speaking){L.interrupt=true;L.autoListen=true;stopVoices();return}
@@ -366,12 +417,14 @@ function micTap(){
  listen();
 }
 function stopRec(){
+ if(gRec){setSt('Обрабатываю…');finishGeminiRec();return}
  const R=L.R;if(R)R.stop=true;
  setSt('Обрабатываю…');
  if(nativeActive){try{NSR().stop()}catch(e){};setTimeout(()=>{if(R&&!R.done)R.finish()},1800)}
  else if(rec){try{rec.stop()}catch(e){}}
 }
 function abortRec(){
+ cancelGeminiRec();
  if(L.R){L.R.done=true;L.R.stop=true}
  stopNative();try{rec&&rec.abort()}catch(e){};rec=null;setMic('');
 }
@@ -380,18 +433,49 @@ function ruMode(){
  if(L.busy)return;
  abortRec();L.ru=true;toast('Говори по-русски — я подскажу, как это сказать');listen();
 }
+let gRec=null;
+function down(f,from,to){if(from===to)return f;const r=from/to,n=Math.floor(f.length/r),o=new Float32Array(n);for(let i=0;i<n;i++){const q=i*r,i0=Math.floor(q),i1=Math.min(i0+1,f.length-1),t=q-i0;o[i]=f[i0]*(1-t)+f[i1]*t}return o}
+function encodeWav(f,rate){const n=f.length,b=new ArrayBuffer(44+n*2),v=new DataView(b);
+ const w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+ for(let i=0;i<n;i++){const x=Math.max(-1,Math.min(1,f[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true)}return b}
+function ab2b64(buf){let t='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=0x8000)t+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(t)}
+function gCleanup(g){g.done=true;clearTimeout(g.timer);try{g.proc.disconnect();g.src.disconnect();g.gain.disconnect()}catch(e){};try{g.stream.getTracks().forEach(t=>t.stop())}catch(e){};if(g.bub)g.bub.remove()}
+function cancelGeminiRec(){if(gRec){const g=gRec;gRec=null;gCleanup(g);setMic('')}}
+async function startGeminiRec(ru){
+ try{if(NATIVE&&NSR())await NSR().requestPermissions()}catch(e){}
+ ensureAudio();
+ let stream;
+ try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
+ catch(e){setSt('Нет доступа к микрофону. Разреши его в настройках телефона.');return}
+ const src=actx.createMediaStreamSource(stream),proc=actx.createScriptProcessor(4096,1,1),gain=actx.createGain();gain.gain.value=0;
+ const g=gRec={stream,src,proc,gain,chunks:[],rate:actx.sampleRate,done:false,ru};
+ proc.onaudioprocess=e=>{if(!g.done)g.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)))};
+ src.connect(proc);proc.connect(gain);gain.connect(actx.destination);
+ g.bub=bubble('msg me interim','🎙 Идёт запись…');
+ g.timer=setTimeout(()=>{if(gRec===g)finishGeminiRec()},60000);
+ setMic('rec');setSt(ru?'Говори по-русски… нажми 🎤, когда закончишь':REC_TEXT);
+}
+function finishGeminiRec(){
+ const g=gRec;if(!g||g.done)return;gRec=null;gCleanup(g);setMic('');
+ const total=g.chunks.reduce((a,c)=>a+c.length,0),f=new Float32Array(total);let o=0;g.chunks.forEach(c=>{f.set(c,o);o+=c.length});
+ let peak=0;for(let i=0;i<f.length;i+=16)peak=Math.max(peak,Math.abs(f[i]));
+ if(f.length<g.rate*0.5||peak<0.015){setSt('Не расслышала. Нажми 🎤 и скажи ещё раз.');return}
+ const b64=ab2b64(encodeWav(down(f,g.rate,16000),16000));
+ turn('',false,{b64,mime:'audio/wav',ru:g.ru});
+}
 const REC_TEXT='Идёт запись… нажми 🎤 ещё раз, когда закончишь';
 async function listenNative(lang){
  const P=NSR();
  try{const perm=await P.requestPermissions();if(perm.speechRecognition!=='granted'){setSt('Разреши доступ к микрофону в настройках телефона.');return}}catch(e){}
  const R=L.R={acc:'',last:'',stop:false,done:false,fails:0};
  let interim=null;
- const show=()=>{const t=(R.acc+' '+R.last).trim();if(!interim)interim=bubble('msg me interim','');interim.textContent=t||'…';scroll()};
+ const show=()=>{const t=joinText(R.acc,R.last);if(!interim)interim=bubble('msg me interim','');interim.textContent=t||'…';scroll()};
  R.finish=async()=>{
   if(R.done)return;R.done=true;nativeActive=false;
   try{await P.removeAllListeners()}catch(e){}
   setMic('');if(interim){interim.remove();interim=null}
-  const t=(R.acc+' '+R.last).trim();
+  const t=dedupeText(joinText(R.acc,R.last));
   if(t&&!L.dead)turn(t);else setSt('Не расслышала. Нажми 🎤 и скажи ещё раз.');
  };
  const startOnce=async()=>{
@@ -402,7 +486,7 @@ async function listenNative(lang){
  await P.addListener('partialResults',d=>{if(R.done)return;R.last=(d.matches&&d.matches[0])||R.last;show()});
  await P.addListener('listeningState',d=>{
   if(d.status!=='stopped'||R.done)return;
-  R.acc=(R.acc+' '+R.last).trim();R.last='';
+  R.acc=joinText(R.acc,R.last);R.last='';
   if(R.stop)R.finish();else setTimeout(()=>{if(!R.stop&&!R.done)startOnce()},250);
  });
  nativeActive=true;setMic('rec');setSt(lang==='ru-RU'?'Слушаю по-русски… нажми 🎤, когда закончишь':REC_TEXT);
@@ -411,6 +495,7 @@ async function listenNative(lang){
 function listen(){
  if(L.dead||L.busy)return;
  const lang=L.ru?'ru-RU':'en-US';L.ru=false;
+ if(S.asr==='gemini'&&S.key&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){startGeminiRec(lang==='ru-RU');return}
  if(NATIVE&&NSR()){listenNative(lang);return}
  if(!SR){setSt('Голосовой ввод не поддерживается. Пиши текстом.');return}
  const R=L.R={acc:'',last:'',stop:false,done:false};let interim=null;
@@ -423,10 +508,10 @@ function listen(){
   rec.onend=()=>{
    rec=null;
    if(R.done)return;
-   R.acc=((R.acc||'')+' '+((R.fin||'')+' '+(R.last||'')).trim()).trim();R.fin='';R.last='';
+   R.acc=joinText(R.acc,joinText(R.fin,R.last));R.fin='';R.last='';
    if(!R.stop&&!L.dead){setTimeout(begin,250);return}
    R.done=true;setMic('');if(interim){interim.remove();interim=null}
-   const t=R.acc.trim();if(t&&!L.dead)turn(t);else setSt('Не расслышала. Нажми 🎤 и скажи ещё раз.');
+   const t=dedupeText(R.acc.trim());if(t&&!L.dead)turn(t);else setSt('Не расслышала. Нажми 🎤 и скажи ещё раз.');
   };
   try{rec.start()}catch(e){}
  };
