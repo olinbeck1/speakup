@@ -134,7 +134,8 @@ function settings(){
   <label>Скорость голоса телефона</label><select id="rate">${[.8,.9,1,1.1].map(r=>`<option ${S.rate==r?'selected':''} value="${r}">${r}x</option>`).join('')}</select></div>
  <div class="card"><h3>🔊 Проверка голоса</h3>
   <button class="btn ghost" onclick="testGemini()">Проверить голос Gemini</button>
-  <div style="height:10px"></div><button class="btn ghost" onclick="testPhone()">Проверить голос телефона</button></div>
+  <div style="height:10px"></div><button class="btn ghost" onclick="testPhone()">Проверить голос телефона</button>
+  <div style="height:10px"></div><button class="btn ghost" onclick="openVoiceSetup()">Установить английский голос</button></div>
  <div class="card"><h3>💾 Резервная копия прогресса</h3>
   <div class="mut">Прогресс хранится в приложении. Перед удалением или переустановкой скопируй копию и сохрани её в заметках.</div>
   <div style="height:10px"></div><button class="btn ghost" onclick="exportData()">Скопировать копию</button>
@@ -193,7 +194,9 @@ function speakWeb(text){return new Promise(res=>{
  u.onend=u.onerror=()=>res();speechSynthesis.speak(u);
 })}
 async function speakPhone(text){
- const native=window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()&&NTTS();
+ const isN=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+ const native=isN&&NTTS();
+ if(isN&&!NTTS()){toast('В приложении нет модуля озвучки. Загрузи в GitHub весь проект (package.json) из последнего архива и пересобери APK.');return}
  if(native){
   let lastErr='';
   for(const lang of ['en-US','en-GB','en']){
@@ -219,7 +222,17 @@ async function speak(text){
  }
  return speakPhone(text);
 }
-async function testPhone(){toast('Проверяю голос телефона…');await speakPhone('Hello! This is a test of the phone voice.');}
+async function testPhone(){
+ const isN=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+ let r='Режим: '+(isN?'Android-приложение':'браузер')+'\nМодуль озвучки в сборке: '+(NTTS()?'есть':'НЕТ');
+ if(isN&&NTTS()){
+  try{const l=(await NTTS().getSupportedLanguages()).languages||[];r+='\nЯзыков в системе: '+l.length+'\nАнглийские: '+(l.filter(x=>/^en/i.test(x)).join(', ')||'нет')}catch(e){r+='\nЯзыки: ошибка '+((e&&e.message)||e)}
+  try{r+='\nГолосов: '+((await NTTS().getSupportedVoices()).voices||[]).length}catch(e){}
+ }else r+='\nГолосов в браузере: '+(window.speechSynthesis?speechSynthesis.getVoices().length:0);
+ alert(r);
+ await speakPhone('Hello! This is a test of the phone voice.');
+}
+async function openVoiceSetup(){try{await NTTS().openInstall()}catch(e){toast('Открой: Настройки телефона → Язык и ввод → Синтез речи (TTS) → Google → английский голос')}}
 async function testGemini(){
  S.key=($('#key').value||'').trim()||S.key;S.voice=$('#voice').value;
  if(!S.key){toast('Сначала вставь API-ключ');return}
