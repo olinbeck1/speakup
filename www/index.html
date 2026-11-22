@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#58cc02">
+<title>Speak Up</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<style>
+:root{--g:#58cc02;--gd:#58a700;--b:#1cb0f6;--bd:#1899d6;--r:#ff4b4b;--y:#ffc800;--ink:#3c3c3c;--mut:#777;--line:#e5e5e5;--bg:#fff;--card:#f7f7f7}
+@media(prefers-color-scheme:dark){:root{--ink:#f1f1f1;--mut:#afafaf;--line:#37464f;--bg:#131f24;--card:#1f2c34}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:Nunito,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-weight:700}
+#app{max-width:520px;margin:0 auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.top{display:flex;align-items:center;gap:12px;padding:14px 16px}
+.top h1{font-size:22px;font-weight:900;color:var(--g);margin:0;flex:1}
+.pill{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:6px 12px;font-weight:800}
+.btn{font:inherit;font-weight:900;letter-spacing:.5px;text-transform:uppercase;border:0;border-radius:16px;padding:14px 20px;color:#fff;background:var(--g);box-shadow:0 4px 0 var(--gd);cursor:pointer;width:100%}
+.btn:active{transform:translateY(4px);box-shadow:none}
+.btn.blue{background:var(--b);box-shadow:0 4px 0 var(--bd)}
+.btn.ghost{background:var(--bg);color:var(--b);border:2px solid var(--line);box-shadow:0 4px 0 var(--line)}
+.btn[disabled]{background:var(--line);box-shadow:none;color:var(--mut);cursor:default}
+.card{background:var(--card);border:2px solid var(--line);border-radius:20px;padding:16px;margin:12px 16px}
+.card h3{margin:0 0 8px;font-size:18px;font-weight:900}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.5px}
+textarea,input[type=text],input[type=password],select{width:100%;font:inherit;font-weight:700;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:14px;padding:12px}
+textarea{min-height:96px;resize:vertical}
+.levels{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.lv{border:2px solid var(--line);border-radius:14px;padding:10px 4px;text-align:center;cursor:pointer;background:var(--bg);box-shadow:0 3px 0 var(--line)}
+.lv b{display:block;font-size:18px}.lv small{color:var(--mut);font-size:11px}
+.lv.on{border-color:var(--b);background:rgba(28,176,246,.12);box-shadow:0 3px 0 var(--b);color:var(--b)}
+.path{display:flex;flex-direction:column;align-items:center;gap:22px;padding:24px 0}
+.node{width:92px;height:92px;border-radius:50%;border:0;font-size:38px;color:#fff;background:var(--g);box-shadow:0 8px 0 var(--gd);cursor:pointer;position:relative}
+.node:active{transform:translateY(6px);box-shadow:0 2px 0 var(--gd)}
+.node.lock{background:#afafaf;box-shadow:0 8px 0 #8d8d8d;cursor:default}
+.node.done{background:var(--y);box-shadow:0 8px 0 #cc9f00}
+.node small{position:absolute;bottom:-26px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--mut);white-space:nowrap}
+.node:nth-child(2){margin-left:70px}.node:nth-child(3){margin-left:-70px}
+.row{display:flex;gap:10px}
+.lesson{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:520px;margin:0 auto}
+.lhead{display:flex;align-items:center;gap:12px;padding:14px 16px}
+.x{background:none;border:0;font-size:26px;color:var(--mut);cursor:pointer}
+.bar{flex:1;height:16px;border-radius:10px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--g);border-radius:10px;transition:width .9s linear}
+.chat{flex:1;overflow-y:auto;padding:8px 16px;display:flex;flex-direction:column;gap:14px}
+.msg{max-width:86%;padding:12px 14px;border-radius:18px;border:2px solid var(--line);font-size:17px;line-height:1.35}
+.msg.bot{align-self:flex-start;background:var(--card);cursor:pointer}
+.msg.me{align-self:flex-end;background:rgba(28,176,246,.12);border-color:var(--b)}
+.msg .err{color:var(--r);text-decoration:underline wavy;font-weight:900}
+.msg.interim{opacity:.6;font-style:italic}
+.fix{align-self:flex-end;max-width:86%;background:rgba(255,75,75,.1);border:2px solid var(--r);border-radius:16px;padding:10px 12px;font-size:15px}
+.fix .w{color:var(--r);text-decoration:line-through}.fix .c{color:var(--gd);font-weight:900}.fix small{display:block;color:var(--mut);margin-top:2px}
+.ok{align-self:flex-end;color:var(--gd);font-size:14px}
+.hint{align-self:flex-start;max-width:90%;background:rgba(255,200,0,.18);border:2px solid var(--y);border-radius:16px;padding:10px 12px;font-size:15px}
+.dock{padding:10px 16px 16px;border-top:2px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.mic{width:76px;height:76px;border-radius:50%;border:0;font-size:32px;color:#fff;background:var(--b);box-shadow:0 6px 0 var(--bd);cursor:pointer;flex:none}
+.mic.rec{background:var(--r);box-shadow:0 6px 0 #c93a3a;animation:p 1s infinite}
+.mic.busy{background:#afafaf;box-shadow:0 6px 0 #8d8d8d}
+@keyframes p{50%{transform:scale(1.07)}}
+.status{text-align:center;color:var(--mut);font-size:14px;min-height:18px}
+.small{padding:10px 12px;font-size:13px;width:auto;flex:1}
+.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#333;color:#fff;padding:12px 16px;border-radius:14px;max-width:90%;z-index:9;font-size:14px}
+.big{text-align:center;padding:30px 16px}.big .e{font-size:72px}
+.errs{margin:0;padding-left:18px;font-size:15px;font-weight:700}.errs li{margin:6px 0}
+.mut{color:var(--mut);font-size:14px;font-weight:700}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LEVELS=[['A1','Начальный'],['A2','Элементарный'],['B1','Средний'],['B2','Выше среднего'],['C1','Продвинутый'],['C2','Свободный']];
+const LESSON_LEN=7*60;
+const FOCUS=[
+ 'Lesson 1 of 3: discuss the topics and grammar from the lesson notes; ask the learner to use them in real situations.',
+ 'Lesson 2 of 3: vocabulary practice. Naturally steer the talk so the learner must USE the learned words (a role-play or a story works well).',
+ 'Lesson 3 of 3: free, lively conversation mixing notes and words from today, like chatting with a friend; add a little challenge or surprise.'];
+let S=JSON.parse(localStorage.getItem('su')||'null')||{level:'B1',key:'',model:'gemini-2.5-flash',rate:1,days:{},streak:0,last:''};
+const save=()=>localStorage.setItem('su',JSON.stringify(S));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const day=()=>S.days[today()]||(S.days[today()]={notes:'',words:'',done:[0,0,0]});
+function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),4000)}
+
+/* ---------- HOME ---------- */
+function home(){
+ stopAll();
+ const d=day(), ready=d.notes.trim()||d.words.trim();
+ $('#app').innerHTML=`
+ <div class="top"><h1>Speak Up</h1><span class="pill">🔥 ${S.streak}</span><button class="x" onclick="settings()">⚙️</button></div>
+ <div class="card"><h3>Мой уровень</h3><div class="levels">${LEVELS.map(l=>`<div class="lv ${S.level==l[0]?'on':''}" onclick="S.level='${l[0]}';save();home()"><b>${l[0]}</b><small>${l[1]}</small></div>`).join('')}</div></div>
+ <div class="card"><h3>📚 Материалы на сегодня</h3>
+  <div class="mut">${ready?`Конспект: ${d.notes.length} симв. · Слова: ${d.words.split(/\n/).filter(x=>x.trim()).length}`:'Загрузи конспект и слова — по ним строятся уроки'}</div>
+  <div style="height:10px"></div><button class="btn blue" onclick="materials()">${ready?'Изменить материалы':'Загрузить материалы'}</button></div>
+ <div class="path">${[0,1,2].map(i=>{const st=!ready?'lock':d.done[i]?'done':'';return `<button class="node ${st}" onclick="${ready?`startLesson(${i})`:`toast('Сначала загрузи материалы')`}">${d.done[i]?'⭐':ready?'🎤':'🔒'}<small>Урок ${i+1} · 7 мин</small></button>`}).join('')}</div>
+ <div style="height:20px"></div>`;
+}
+
+/* ---------- MATERIALS ---------- */
+function materials(){
+ const d=day();
+ $('#app').innerHTML=`
+ <div class="top"><button class="x" onclick="home()">←</button><h1>Материалы дня</h1></div>
+ <div class="card"><h3>Конспект уроков</h3>
+  <input type="file" id="fn" accept=".txt,.md,.docx,.csv,.json" onchange="loadFile(this,'notes')">
+  <label>или вставь текст</label><textarea id="notes" placeholder="Темы, грамматика, фразы из уроков...">${esc(d.notes)}</textarea></div>
+ <div class="card"><h3>Выученные слова</h3>
+  <input type="file" id="fw" accept=".txt,.csv,.docx" onchange="loadFile(this,'words')">
+  <label>или вставь список (по одному в строке)</label><textarea id="words" placeholder="reluctant — неохотный&#10;pursue — заниматься">${esc(d.words)}</textarea></div>
+ <div class="card"><button class="btn" onclick="saveMat()">Сохранить</button></div>`;
+}
+async function loadFile(inp,target){
+ const f=inp.files[0];if(!f)return;let t='';
+ try{
+  if(/\.docx$/i.test(f.name)){t=(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value}
+  else t=await f.text();
+  $('#'+target).value=t;toast('Файл загружен: '+f.name);
+ }catch(e){toast('Не удалось прочитать файл. Вставь текст вручную.')}
+}
+function saveMat(){const d=day();d.notes=$('#notes').value;d.words=$('#words').value;save();home()}
+
+/* ---------- SETTINGS ---------- */
+function settings(){
+ $('#app').innerHTML=`
+ <div class="top"><button class="x" onclick="home()">←</button><h1>Настройки</h1></div>
+ <div class="card"><h3>Бесплатный ИИ-собеседник (Gemini)</h3>
+  <div class="mut">1) Открой aistudio.google.com/apikey и войди в аккаунт Google.<br>2) Нажми «Create API key» (бесплатно, карта не нужна).<br>3) Вставь ключ ниже.</div>
+  <label>API-ключ</label><input type="password" id="key" value="${esc(S.key)}" placeholder="AIza...">
+  <label>Модель</label><input type="text" id="model" value="${esc(S.model)}">
+  <label>Скорость речи учителя</label><select id="rate">${[.8,.9,1,1.1].map(r=>`<option ${S.rate==r?'selected':''} value="${r}">${r}x</option>`).join('')}</select></div>
+ <div class="card"><h3>💾 Резервная копия прогресса</h3>
+  <div class="mut">Прогресс хранится в приложении. Перед удалением или переустановкой скопируй копию и сохрани её в заметках.</div>
+  <div style="height:10px"></div><button class="btn ghost" onclick="exportData()">Скопировать копию</button>
+  <label>Восстановить из копии</label><textarea id="imp" placeholder="Вставь сюда сохранённую копию"></textarea>
+  <div style="height:10px"></div><button class="btn ghost" onclick="importData()">Восстановить</button></div>
+ <div class="card"><button class="btn" onclick="S.key=$('#key').value.trim();S.model=$('#model').value.trim()||'gemini-2.5-flash';S.rate=+$('#rate').value;save();home()">Сохранить</button></div>`;
+}
+
+function exportData(){const t=JSON.stringify(S);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Копия скопирована в буфер обмена')).catch(()=>{const a=$('#imp');a.value=t;a.select();toast('Скопируй текст из поля ниже вручную')})}
+function importData(){try{const o=JSON.parse($('#imp').value);if(!o||typeof o!=='object'||!o.days)throw 0;S=Object.assign(S,o);save();toast('Прогресс восстановлен');home()}catch(e){toast('Не получилось: неверная копия')}}
+
+/* ---------- SPEECH ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,synthOn=true;
+function pickVoice(){const v=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));return v.find(x=>/en-(US|GB)/i.test(x.lang)&&/natural|google|samantha|female/i.test(x.name))||v[0]}
+function speak(text){return new Promise(res=>{
+ if(!('speechSynthesis' in window)){res();return}
+ speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=S.rate;const v=pickVoice();if(v)u.voice=v;
+ u.onend=u.onerror=()=>res();speechSynthesis.speak(u);
+})}
+function stopNative(){if(nativeActive){nativeActive=false;try{NSR().stop();NSR().removeAllListeners()}catch(e){}}}
+function stopAll(){stopNative();clearInterval(L&&L.timer);try{speechSynthesis.cancel()}catch(e){};try{rec&&rec.abort()}catch(e){};rec=null;if(L)L.dead=true}
+
+/* ---------- LESSON ---------- */
+let L=null;
+function startLesson(i){
+ L={i,hist:[],errors:[],start:Date.now(),busy:false,dead:false,wrapped:false,finished:false,ru:false,timer:null,turns:0};
+ $('#app').innerHTML=`<div class="lesson">
+  <div class="lhead"><button class="x" onclick="quit()">✕</button><div class="bar"><i id="bar"></i></div><span class="pill" id="clock">7:00</span></div>
+  <div class="chat" id="chat"></div>
+  <div class="dock">
+   <div class="status" id="st"></div>
+   <div class="row" style="align-items:center;justify-content:center;gap:14px">
+    <button class="btn ghost small" onclick="hint()">💡 Подсказка</button>
+    <button class="mic" id="mic" onclick="micTap()">🎤</button>
+    <button class="btn ghost small" onclick="ruMode()">🇷🇺 Не знаю как сказать</button>
+   </div>
+   <div class="row"><input type="text" id="tx" placeholder="Или напиши ответ..." onkeydown="if(event.key==='Enter')sendText()"><button class="btn blue small" style="flex:none;width:auto" onclick="sendText()">➤</button></div>
+  </div></div>`;
+ L.timer=setInterval(tick,1000);
+ turn(null);
+}
+function quit(){if(confirm('Выйти из урока? Прогресс не сохранится.')){stopAll();home()}}
+function tick(){
+ if(!L||L.dead)return;
+ const s=Math.floor((Date.now()-L.start)/1000),left=Math.max(0,LESSON_LEN-s);
+ $('#clock').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+ $('#bar').style.width=Math.min(100,s/LESSON_LEN*100)+'%';
+ if(s>=LESSON_LEN-60)L.wrapped=true;
+ if(s>=LESSON_LEN+20&&!L.busy&&!L.finished){L.finished=true;finish()}
+}
+function setSt(t){const e=$('#st');if(e)e.textContent=t}
+function scroll(){const c=$('#chat');if(c)c.scrollTop=c.scrollHeight}
+function bubble(cls,html){const c=$('#chat'),d=document.createElement('div');d.className=cls;d.innerHTML=html;c.appendChild(d);scroll();return d}
+
+function system(){
+ const d=day();
+ return `You are a friendly, patient native English teacher having a LIVE spoken conversation with a Russian-speaking student. CEFR level: ${S.level}. Adapt vocabulary and grammar strictly to this level.
+${FOCUS[L.i]}
+Lesson length: 7 minutes. Elapsed: ${Math.round((Date.now()-L.start)/1000)}s.${L.wrapped?' The lesson is almost over: wrap up warmly within the next replies and say goodbye.':''}
+STUDENT'S LESSON NOTES (from other platforms):
+"""${d.notes.slice(0,9000)}"""
+WORDS THE STUDENT HAS LEARNED:
+"""${d.words.slice(0,3000)}"""
+RULES:
+- Speak like a real person: 1-3 short sentences per turn, react to what the student said, then ask ONE question or move the dialogue forward. No lists, no markdown, no emojis in "reply".
+- Build a meaningful dialogue around the notes/words; reuse target words and structures so the student must use them.
+- Find EVERY mistake in the student's last message (grammar, word choice, prepositions, articles, tense, word order, clearly wrong pronunciation-like spellings). Ignore only capitalization/punctuation, as it's speech. Do not invent errors.
+- If the student wrote Russian because they don't know how to say something, put the natural English phrase and a short explanation IN RUSSIAN into "hint", and in "reply" gently invite them to try saying it in English.
+- If the message is "[HINT]" the student wants help answering: put 2 example answers suitable for their level in "hint" and repeat/rephrase your last question in "reply".
+- Respond ONLY with JSON: {"reply":string,"errors":[{"wrong":"exact fragment from student's message","right":"corrected fragment","note":"very short explanation in Russian"}],"hint":string}
+- "errors" must be [] if there are no mistakes. "hint" is "" unless needed.`;
+}
+async function llm(userMsg){
+ if(!S.key){throw new Error('NOKEY')}
+ L.hist.push({role:'user',parts:[{text:userMsg}]});
+ const body={systemInstruction:{parts:[{text:system()}]},contents:L.hist,generationConfig:{temperature:.8,responseMimeType:'application/json'}};
+ const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(S.model)}:generateContent?key=${encodeURIComponent(S.key)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ if(!r.ok){L.hist.pop();throw new Error(r.status===429?'LIMIT':r.status===400||r.status===403?'KEY':'HTTP'+r.status)}
+ const j=await r.json();
+ let t=j.candidates?.[0]?.content?.parts?.map(p=>p.text).join('')||'';
+ t=t.replace(/^```json|```$/g,'').trim();
+ let o;try{o=JSON.parse(t)}catch(e){o={reply:t,errors:[],hint:''}}
+ L.hist.push({role:'model',parts:[{text:o.reply||''}]});
+ return o;
+}
+const hasRu=s=>/[а-яё]/i.test(s);
+function hl(text,errs){let h=esc(text);errs.forEach(e=>{if(!e.wrong)return;const w=esc(e.wrong);if(h.includes(w))h=h.split(w).join('<span class="err">'+w+'</span>')});return h}
+
+async function turn(userText,hidden){
+ if(L.busy||L.dead)return;L.busy=true;
+ let meBubble=null;
+ if(userText&&!hidden)meBubble=bubble('msg me',esc(userText));
+ setSt('Учитель думает…');setMic('busy');
+ try{
+  const msg=userText===null?'[START] Begin the lesson: greet the student briefly and ask the first question.':hidden?userText:(hasRu(userText)?'[Student spoke Russian] ':'')+userText;
+  const o=await llm(msg);
+  if(L.dead)return;
+  if(meBubble){
+   const errs=(o.errors||[]).filter(e=>e&&e.wrong&&e.right);
+   if(errs.length){meBubble.innerHTML=hl(userText,errs);errs.forEach(e=>L.errors.push(e));
+    bubble('fix',errs.map(e=>`<div><span class="w">${esc(e.wrong)}</span> → <span class="c">${esc(e.right)}</span>${e.note?`<small>${esc(e.note)}</small>`:''}</div>`).join(''))}
+   else if(!hasRu(userText))bubble('ok','✓ Без ошибок!');
+  }
+  if(o.hint)bubble('hint','💡 '+esc(o.hint).replace(/\n/g,'<br>'));
+  const b=bubble('msg bot','🔊 '+esc(o.reply));b.onclick=()=>speak(o.reply);
+  L.turns++;
+  setSt('Учитель говорит…');
+  await speak(o.reply);
+  L.busy=false;
+  if(L.dead)return;
+  if(L.wrapped&&L.turns>2&&/bye|see you|goodbye|great job|well done/i.test(o.reply)&&!L.finished){L.finished=true;setTimeout(finish,600);return}
+  listen();
+ }catch(e){
+  L.busy=false;setMic('');
+  const m={NOKEY:'Добавь API-ключ в настройках ⚙️ (главный экран).',LIMIT:'Бесплатный лимит на минуту исчерпан. Подожди 30–60 секунд и повтори.',KEY:'Ключ не подошёл. Проверь его в настройках.'}[e.message]||'Ошибка сети или сервиса ('+e.message+'). Попробуй ещё раз.';
+  toast(m);setSt(m);
+  if(userText&&meBubble){L.retry=userText;meBubble.insertAdjacentHTML('beforeend',' <small class="mut">(не отправлено — нажми 🎤 или Enter)</small>')}
+  if(userText===null){L.retry=null;L.needStart=true}
+ }
+}
+function setMic(c){const m=$('#mic');if(m)m.className='mic '+c}
+function micTap(){
+ if(L.needStart){L.needStart=false;turn(null);return}
+ if(L.busy)return;
+ if(nativeActive){try{NSR().stop()}catch(e){}return}
+ if(rec){try{rec.stop()}catch(e){}return}
+ listen();
+}
+function ruMode(){if(L.busy)return;stopNative();L.ru=true;try{rec&&rec.abort()}catch(e){};rec=null;toast('Говори по-русски — я подскажу, как это сказать');listen()}
+const NATIVE=window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform();
+const NSR=()=>window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.SpeechRecognition;
+let nativeActive=false;
+async function listenNative(lang){
+ const P=NSR();
+ try{
+  const perm=await P.requestPermissions();
+  if(perm.speechRecognition!=='granted'){setSt('Разреши доступ к микрофону в настройках телефона.');return}
+ }catch(e){}
+ let last='',interim=null,done=false;
+ const end=async()=>{
+  if(done)return;done=true;nativeActive=false;
+  try{await P.removeAllListeners()}catch(e){}
+  setMic('');if(interim){interim.remove();interim=null}
+  const t=last.trim();if(t&&!L.dead)turn(t);else if(!L.busy)setSt('Нажми 🎤, когда будешь готова');
+ };
+ await P.removeAllListeners();
+ await P.addListener('partialResults',d=>{last=(d.matches&&d.matches[0])||last;if(!interim)interim=bubble('msg me interim','');interim.textContent=last;scroll()});
+ await P.addListener('listeningState',d=>{if(d.status==='stopped')end()});
+ nativeActive=true;setMic('rec');setSt(lang==='ru-RU'?'Слушаю по-русски…':'Слушаю… говори по-английски');
+ try{await P.start({language:lang,partialResults:true,popup:false,maxResults:1})}
+ catch(e){nativeActive=false;setMic('');setSt('Не удалось включить распознавание речи. Проверь Google-приложение/голосовой ввод на телефоне.');}
+}
+function listen(){
+ if(L.dead||L.busy)return;
+ const lang=L.ru?'ru-RU':'en-US';
+ if(NATIVE&&NSR()){L.ru=false;listenNative(lang);return}
+ if(!SR){setSt('Голосовой ввод не поддерживается. Пиши текстом.');return}
+ L.ru=false;
+ rec=new SR();rec.lang=lang;rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
+ let fin='',interim=null;
+ rec.onstart=()=>{setMic('rec');setSt(lang==='ru-RU'?'Слушаю по-русски…':'Слушаю… говори по-английски')};
+ rec.onresult=ev=>{let t='';fin='';for(const r of ev.results){if(r.isFinal)fin+=r[0].transcript;else t+=r[0].transcript}
+  const show=(fin+' '+t).trim();if(!interim)interim=bubble('msg me interim','');interim.textContent=show;scroll()};
+ rec.onerror=ev=>{if(ev.error==='not-allowed'||ev.error==='service-not-allowed')setSt('Разреши доступ к микрофону.');else if(ev.error==='no-speech')setSt('Не слышно. Нажми 🎤 и скажи ещё раз.')};
+ rec.onend=()=>{rec=null;setMic('');if(interim){interim.remove();interim=null}
+  const t=fin.trim();if(t&&!L.dead)turn(t);else if(!L.busy)setSt('Нажми 🎤, когда будешь готова')};
+ try{rec.start()}catch(e){}
+}
+function sendText(){const i=$('#tx'),t=i.value.trim();if(!t||L.busy)return;i.value='';stopNative();try{rec&&rec.abort()}catch(e){};rec=null;turn(t)}
+function hint(){if(L.busy)return;stopNative();try{rec&&rec.abort()}catch(e){};rec=null;turn('[HINT]',true)}
+
+/* ---------- FINISH ---------- */
+async function finish(){
+ try{rec&&rec.abort()}catch(e){};clearInterval(L.timer);
+ const d=day();d.done[L.i]=1;
+ if(S.last!==today()){const y=new Date(Date.now()-864e5),ys=y.getFullYear()+'-'+String(y.getMonth()+1).padStart(2,'0')+'-'+String(y.getDate()).padStart(2,'0');S.streak=S.last===ys?S.streak+1:1;S.last=today()}
+ save();
+ const seen=new Set(),u=L.errors.filter(e=>{const k=e.wrong+e.right;if(seen.has(k))return false;seen.add(k);return true});
+ const n=L.i;
+ $('#app').innerHTML=`<div class="big"><div class="e">🎉</div><h2 style="font-weight:900">Урок ${n+1} пройден!</h2>
+ <div class="mut">Реплик: ${L.turns} · Ошибок: ${L.errors.length}</div></div>
+ <div class="card"><h3>Разбор ошибок</h3>${u.length?`<ul class="errs">${u.map(e=>`<li><span style="color:var(--r);text-decoration:line-through">${esc(e.wrong)}</span> → <span style="color:var(--gd)">${esc(e.right)}</span>${e.note?`<div class="mut">${esc(e.note)}</div>`:''}</li>`).join('')}</ul>`:'<div class="mut">Ошибок не было — отлично!</div>'}</div>
+ <div class="card"><button class="btn" onclick="home()">Продолжить</button></div>`;
+ L.dead=true;
+}
+home();
+if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=()=>{};
+</script>
+</body>
+</html>
