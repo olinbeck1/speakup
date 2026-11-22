@@ -144,7 +144,7 @@ LESSON NOTES (what the student studied):
 LEARNED WORDS (index: word):
 ${words.map((w,i)=>i+': '+w.en).join('\\n')||'(none)'}
 
-Create EXACTLY 3 speaking lessons for today (each ~10 minutes of live conversation, one topic per lesson).
+Create EXACTLY 3 speaking lessons for today (one topic per lesson; a lesson ends when the student has said all of its words, so keep each lesson's word group natural for ONE conversation).
 - Each lesson has ONE topic that real people genuinely talk about in everyday life (for example: weekend plans, food and cooking, work and studies, travel stories, money and prices, health and sleep, social media and phones, movies and series, friends and family, hobbies, problems and complaints, plans for the future). Make the three topics clearly different and interesting, not textbook-boring.
 - Choose topics where the notes' grammar/phrases and the learned words can be used NATURALLY.
 - Assign EVERY word index to exactly one lesson (where it fits best); keep the groups roughly balanced.
@@ -182,7 +182,7 @@ function home(){
  <div class="card"><h3>📚 Материалы на сегодня</h3>
   <div class="mut">${ready?`Конспект: ${d.notes.length} симв. · Слова: ${d.words.split(/\n/).filter(x=>x.trim()).length}`:'Загрузи конспект и слова — по ним строятся уроки'}</div>
   <div style="height:10px"></div><button class="btn blue" onclick="materials()">${ready?'Изменить материалы':'Загрузить материалы'}</button></div>
- <div class="path">${[0,1,2].map(i=>{const st=!ready?'lock':d.done[i]?'done':'';return `<button class="node ${st}" onclick="${ready?`startLesson(${i})`:`toast('Сначала загрузи материалы')`}">${d.done[i]?'⭐':ready?'🎤':'🔒'}<small>Урок ${i+1} · 10 мин${pl&&pl.lessons[i]?'<br><b>'+esc(pl.lessons[i].topic_ru||pl.lessons[i].topic)+'</b>':''}</small></button>`}).join('')}</div>
+ <div class="path">${[0,1,2].map(i=>{const st=!ready?'lock':d.done[i]?'done':'';return `<button class="node ${st}" onclick="${ready?`startLesson(${i})`:`toast('Сначала загрузи материалы')`}">${d.done[i]?'⭐':ready?'🎤':'🔒'}<small>Урок ${i+1}${pl&&pl.lessons[i]&&pl.lessons[i].words.length?' · '+pl.lessons[i].words.length+' сл.':''}${pl&&pl.lessons[i]?'<br><b>'+esc(pl.lessons[i].topic_ru||pl.lessons[i].topic)+'</b>':''}</small></button>`}).join('')}</div>
  <div style="height:20px"></div>`;
 }
 
@@ -361,9 +361,9 @@ async function startLesson(i){
  const d0=day();
  if(!d0.plan||d0.plan.sig!==planSig(d0)||d0.plan.fb)$('#app').innerHTML='<div class="big"><div class="e">📝</div><h2 style="font-weight:900">Подбираю темы уроков…</h2><div class="mut">Учитываю твой конспект и слова</div></div>';
  const plan=await ensurePlan(),P=plan.lessons[i]||plan.lessons[0];
- L={pauseTotal:0,pauseStart:0,holds:0,P,targets:P.words.slice(),used:new Set(),i,hist:[],errors:[],start:Date.now(),busy:false,dead:false,wrapped:false,finished:false,ru:false,timer:null,turns:0};
+ L={pauseTotal:0,pauseStart:0,holds:0,P,targets:P.words.slice(),used:new Set(),timed:!(P.words&&P.words.length),allDone:false,i,hist:[],errors:[],start:Date.now(),busy:false,dead:false,wrapped:false,finished:false,ru:false,timer:null,turns:0};
  $('#app').innerHTML=`<div class="lesson">
-  <div class="lhead"><button class="x" onclick="quit()">✕</button><div class="bar"><i id="bar"></i></div><span class="pill" id="wc"></span><span class="pill" id="clock">10:00</span><button class="x" style="font-size:22px" onclick="pauseLesson()">⏸</button></div>
+  <div class="lhead"><button class="x" onclick="quit()">✕</button><div class="bar"><i id="bar"></i></div><span class="pill" id="wc" onclick="showWords()" style="cursor:pointer"></span><span class="pill" id="clock">0:00</span><button class="x" style="font-size:22px" onclick="pauseLesson()">⏸</button></div>
   <div class="chat" id="chat"></div>
   <div class="dock">
    <div class="status" id="st"></div>
@@ -374,22 +374,48 @@ async function startLesson(i){
    </div>
    <div class="row"><input type="text" id="tx" placeholder="Или напиши ответ..." onkeydown="if(event.key==='Enter')sendText()"><button class="btn blue small" style="flex:none;width:auto" onclick="sendText()">➤</button></div>
   </div></div>`;
- document.querySelector('.lesson').insertAdjacentHTML('beforeend','<div class="pauseov" id="pov"><div class="e">⏸</div><h2 style="margin:0;font-weight:900">Пауза</h2><div class="mut">Время остановлено, микрофон выключен</div><button class="btn" onclick="resumeLesson()">Продолжить</button><button class="btn ghost" onclick="quit()">Выйти из урока</button></div>');
+ document.querySelector('.lesson').insertAdjacentHTML('beforeend','<div class="pauseov" id="pov"><div class="e">⏸</div><h2 style="margin:0;font-weight:900">Пауза</h2><div class="mut">Время остановлено, микрофон выключен</div><button class="btn" onclick="resumeLesson()">Продолжить</button><button class="btn ghost" onclick="endEarly()">Завершить урок досрочно</button><button class="btn ghost" onclick="quit()">Выйти без сохранения</button></div>');
  bubble('topic','🎯 Тема: <b>'+esc(P.topic_ru||P.topic)+'</b>'+(P.topic_ru&&P.topic?'<br>'+esc(P.topic):''));
- updWc();
+ updWc();tick();
  L.timer=setInterval(tick,1000);
  turn(null);
  }finally{starting=false}
 }
-function updWc(){const e=$('#wc');if(e&&L&&L.targets&&L.targets.length)e.textContent='📘 '+L.used.size+'/'+L.targets.length}
+function updWc(){
+ if(!L||!L.targets)return;
+ L.allDone=L.targets.length>0&&L.targets.every(w=>L.used.has(w));
+ const e=$('#wc');if(e&&L.targets.length)e.textContent='📘 '+L.used.size+'/'+L.targets.length;
+ if(!L.timed){const b=$('#bar');if(b)b.style.width=Math.round(L.used.size/L.targets.length*100)+'%'}
+}
+function showWords(){
+ if(!L||!L.targets||!L.targets.length)return;
+ let o=$('#wlov');
+ if(!o){o=document.createElement('div');o.id='wlov';o.className='pauseov';o.style.cssText='display:flex;justify-content:flex-start;overflow:auto;z-index:21';document.body.appendChild(o)}
+ const rows=L.targets.map((w,i)=>L.used.has(w)?`<div style="color:var(--gd);font-weight:800">✓ ${esc(w)}</div>`:`<button class="btn ghost" style="max-width:320px;text-transform:none" onclick="markUsed(${i})">${esc(w)} — уже сказала ✓</button>`).join('');
+ o.innerHTML=`<h2 style="margin:6px 0;font-weight:900">Слова урока: ${L.used.size}/${L.targets.length}</h2><div class="mut">Сказала слово, а оно не засчиталось? Нажми на него.</div>${rows}<button class="btn" style="max-width:320px" onclick="document.getElementById('wlov').remove()">Закрыть</button>`;
+}
+function markUsed(i){const w=L.targets[i];if(w)L.used.add(w);updWc();showWords()}
+function endEarly(){
+ if(!L||L.finished)return;
+ if(!confirm('Завершить урок досрочно? Он не засчитается, пока не прозвучат все слова.'))return;
+ L.finished=true;L.paused=false;L.speaking=false;
+ const w=(L.waiters||[]).splice(0);
+ finish();w.forEach(r=>r());
+}
 function quit(){if(confirm('Выйти из урока? Прогресс не сохранится.')){stopAll();home()}}
 function tick(){
  if(!L||L.dead)return;
- const s=Math.floor(elapsed()/1000),left=Math.max(0,LESSON_LEN-s);
- $('#clock').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
- $('#bar').style.width=Math.min(100,s/LESSON_LEN*100)+'%';
- if(s>=LESSON_LEN-90)L.wrapped=true;
- if(s>=LESSON_LEN+20&&!L.busy&&!L.finished){L.finished=true;finish()}
+ const s=Math.floor(elapsed()/1000);
+ if(L.timed){
+  const left=Math.max(0,LESSON_LEN-s);
+  $('#clock').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+  $('#bar').style.width=Math.min(100,s/LESSON_LEN*100)+'%';
+  if(s>=LESSON_LEN-90)L.wrapped=true;
+  if(s>=LESSON_LEN+20&&!L.busy&&!L.finished){L.finished=true;finish()}
+ }else{
+  $('#clock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  if(s>=1500&&!L.longWarned){L.longWarned=true;toast('Урок идёт уже 25 минут. Его можно завершить через ⏸ → «Завершить урок досрочно».')}
+ }
 }
 function setSt(t){const e=$('#st');if(e)e.textContent=t}
 function scroll(){const c=$('#chat');if(c)c.scrollTop=c.scrollHeight}
@@ -399,7 +425,7 @@ function system(){
  const d=day(),P=L.P||{},targets=L.targets||[],left=targets.filter(w=>!L.used.has(w));
  return `You are a friendly, patient native English teacher having a LIVE spoken conversation with a Russian-speaking student. CEFR level: ${S.level}. Adapt vocabulary and grammar strictly to this level.
 LESSON ${L.i+1} OF 3. The ENTIRE lesson stays on ONE topic: "${P.topic||'everyday life'}". ${P.hook?'Opening idea: '+P.hook:''}
-Lesson length: 10 minutes. Elapsed: ${Math.round(elapsed()/1000)}s.${L.wrapped?' The lesson is almost over: make sure the remaining target words get used, then wrap up warmly and say goodbye within the next 2-3 replies.':''}
+${L.timed?`Lesson length: 10 minutes. Elapsed: ${Math.round(elapsed()/1000)}s.${L.wrapped?' The lesson is almost over: wrap up warmly and say goodbye within the next 2-3 replies.':''}`:`This lesson has NO fixed length: it ends only when the student has used ALL target words. Elapsed: ${Math.round(elapsed()/1000)}s. ${L.allDone?'ALL target words have now been used, so THIS IS YOUR FINAL REPLY: warmly praise the student in one short sentence, say goodbye, and do NOT ask any new question.':(elapsed()>900000?'The lesson is running long: steer DIRECTLY and quickly toward the remaining words now.':'Be efficient: do not drag the topic out, always lead toward the remaining words.')}`}
 TARGET WORDS for this lesson (${targets.length}): ${targets.join(', ')||'(none)'}
 NOT YET USED BY THE STUDENT (${left.length}): ${left.join(', ')||'none, all used: just keep talking naturally on the topic'}
 TARGET STRUCTURES / PHRASES from the student's notes: ${(P.structures||[]).join(' | ')||'use the grammar from the notes below'}
@@ -409,7 +435,7 @@ RULES:
 - Speak like a real person: 1-3 short sentences per turn, react to what the student said, then ask ONE question or move the dialogue forward. No lists, no markdown, no emojis in "reply".
 - Stay on the lesson topic the whole time; never jump to unrelated subjects. Develop it the way real people talk: personal experience, opinions, short stories, hypotheticals ("what would you do if..."), small disagreements, follow-up questions.
 - Every reply must create a natural need for 1-2 of the NOT YET USED target words or structures: ask a question whose natural answer uses them, and you may model a word yourself inside a normal sentence. Never read lists, never say "use the word X", and do not give the word away if the student can recall it.
-- Plan the 10 minutes (about 15-20 student turns) so that ALL target words and structures are used by the end. When many words are left, prioritize them; when little time is left, steer directly toward the missing ones.
+- Make sure ALL target words and structures get used. Aim at 1-2 unused words per reply; when only a few are left, steer directly toward them with a natural question.
 - The text comes from speech recognition: it may contain stray words picked up from YOUR previous sentence (echo). Never flag such echoed fragments as errors; if a message is mostly your own words repeated, just continue the dialogue.
 - In "errors", "wrong" must be the SMALLEST fragment that is actually wrong (1-4 words), never the whole sentence unless every word is wrong; "right" is that same fragment corrected.
 - Find EVERY mistake in the student's last message (grammar, word choice, prepositions, articles, tense, word order, clearly wrong pronunciation-like spellings). Ignore only capitalization/punctuation, as it's speech. Do not invent errors.
@@ -496,6 +522,7 @@ function fixHtml(e){
 async function turn(userText,hidden,audio){
  if(L.busy||L.dead)return;L.busy=true;
  const askFlag=!!L.ask;L.ask=false;
+ const wrapNow=!!L.allDone&&!L.timed;
  if(L.last&&L.last.row){L.last.row.remove();L.last.row=null}
  const T={hist:L.hist.length,errCount:L.errors.length,turns:L.turns,nodes:[],ask:askFlag,text:'',row:null,used:new Set(L.used||[])};
  let meBubble=null;
@@ -535,7 +562,7 @@ async function turn(userText,hidden,audio){
   if(L.replay){await waitResume();const rt=L.replay;L.replay=null;if(!L.dead){L.interrupt=false;L.speaking=true;try{await speak(rt)}finally{L.speaking=false}}}
   L.busy=false;
   if(L.dead)return;
-  if(L.wrapped&&L.turns>2&&/bye|see you|goodbye|great job|well done/i.test(o.reply)&&!L.finished){L.finished=true;setTimeout(finish,600);return}
+  if(!L.finished&&(wrapNow||(L.timed&&L.wrapped&&L.turns>2&&/bye|see you|goodbye|great job|well done/i.test(o.reply)))){L.finished=true;setTimeout(()=>finish(),600);return}
   if(L.autoListen){L.autoListen=false;listen()}
   else{setMic('');setSt('Нажми 🎤 и отвечай. Нажми ещё раз, когда закончишь.')}
  }catch(e){
@@ -685,12 +712,12 @@ function hint(){if(L.busy)return;abortRec();turn('[HINT]',true)}
 /* ---------- FINISH ---------- */
 async function finish(){
  try{rec&&rec.abort()}catch(e){};clearInterval(L.timer);
- const d=day();d.done[L.i]=1;
- if(S.last!==today()){const y=new Date(Date.now()-864e5),ys=y.getFullYear()+'-'+String(y.getMonth()+1).padStart(2,'0')+'-'+String(y.getDate()).padStart(2,'0');S.streak=S.last===ys?S.streak+1:1;S.last=today()}
+ const d=day();const complete=L.timed||L.allDone;if(complete)d.done[L.i]=1;
+ if(complete&&S.last!==today()){const y=new Date(Date.now()-864e5),ys=y.getFullYear()+'-'+String(y.getMonth()+1).padStart(2,'0')+'-'+String(y.getDate()).padStart(2,'0');S.streak=S.last===ys?S.streak+1:1;S.last=today()}
  save();
  const seen=new Set(),u=L.errors.filter(e=>{const k=e.wrong+e.right;if(seen.has(k))return false;seen.add(k);return true});
  const n=L.i,miss=(L.targets||[]).filter(w=>!L.used.has(w));
- $('#app').innerHTML=`<div class="big"><div class="e">🎉</div><h2 style="font-weight:900">Урок ${n+1} пройден!</h2>
+ $('#app').innerHTML=`<div class="big"><div class="e">${complete?"🎉":"👋"}</div><h2 style="font-weight:900">${complete?"Урок "+(n+1)+" пройден!":"Урок "+(n+1)+" завершён досрочно"}</h2>
  <div class="mut">Реплик: ${L.turns} · Ошибок: ${L.errors.length} · Слов использовано: ${L.used.size}/${(L.targets||[]).length}</div></div>
  ${miss.length?`<div class="card"><h3>Не успели прозвучать</h3><div class="mut">${miss.map(esc).join(", ")}</div></div>`:""}
  <div class="card"><h3>Разбор ошибок</h3>${u.length?`<ul class="errs">${u.map(e=>`<li><span style="color:var(--r);text-decoration:line-through">${esc(e.wrong)}</span> → <span style="color:var(--gd)">${esc(e.right)}</span>${e.note?`<div class="mut">${esc(e.note)}</div>`:''}</li>`).join('')}</ul>`:'<div class="mut">Ошибок не было — отлично!</div>'}</div>
