@@ -595,7 +595,7 @@ async function submitEdit(){
  L.ask=T.ask;
  turn(t.trim());
 }
-let gRec=null;
+let gRec=null,gFail=false;
 function down(f,from,to){if(from===to)return f;const r=from/to,n=Math.floor(f.length/r),o=new Float32Array(n);for(let i=0;i<n;i++){const q=i*r,i0=Math.floor(q),i1=Math.min(i0+1,f.length-1),t=q-i0;o[i]=f[i0]*(1-t)+f[i1]*t}return o}
 function encodeWav(f,rate){const n=f.length,b=new ArrayBuffer(44+n*2),v=new DataView(b);
  const w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
@@ -609,7 +609,7 @@ async function startGeminiRec(ru){
  ensureAudio();
  let stream;
  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
- catch(e){setSt('Нет доступа к микрофону. Разреши его в настройках телефона.');return}
+ catch(e){gFail=true;L.ru=ru;const why=(e&&(e.name||e.message))||'ошибка';toast('Запись через Gemini недоступна ('+why+'). Пока включён голосовой ввод телефона.');listen();return}
  const src=actx.createMediaStreamSource(stream),proc=actx.createScriptProcessor(4096,1,1),gain=actx.createGain();gain.gain.value=0;
  const g=gRec={stream,src,proc,gain,chunks:[],rate:actx.sampleRate,done:false,ru};
  proc.onaudioprocess=e=>{if(!g.done)g.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)))};
@@ -657,7 +657,7 @@ async function listenNative(lang){
 function listen(){
  if(L.dead||L.busy)return;
  const lang=L.ru?'ru-RU':'en-US';L.ru=false;
- if(S.asr!=='phone'&&S.key&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){startGeminiRec(lang==='ru-RU');return}
+ if(S.asr!=='phone'&&!gFail&&S.key&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){startGeminiRec(lang==='ru-RU');return}
  if(NATIVE&&NSR()){listenNative(lang);return}
  if(!SR){setSt('Голосовой ввод не поддерживается. Пиши текстом.');return}
  const R=L.R={acc:'',last:'',stop:false,done:false};let interim=null;
