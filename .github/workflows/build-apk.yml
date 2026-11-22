@@ -25,6 +25,7 @@ jobs:
         run: |
           MF=android/app/src/main/AndroidManifest.xml
           grep -q RECORD_AUDIO $MF || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n</manifest>#' $MF
+          grep -q MODIFY_AUDIO_SETTINGS $MF || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n</manifest>#' $MF
           grep -q 'android.speech.RecognitionService' $MF || sed -i 's#</manifest>#    <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>\n</manifest>#' $MF
       - name: Build debug APK
         working-directory: android
