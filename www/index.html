@@ -276,6 +276,11 @@ async function llm(userMsg){
   const m=await pickModel();
   if(m&&m!==S.model){S.model=m;save();r=await callGen(m,body)}
  }
+ for(let k=0;k<4&&(r.status===503||r.status===500||r.status===429&&k<1);k++){
+  setSt('Сервис Google перегружен, пробую ещё раз…');
+  await new Promise(z=>setTimeout(z,2000*(k+1)));
+  r=await callGen(k>=2?'gemini-flash-lite-latest':S.model,body);
+ }
  if(!r.ok){L.hist.pop();throw new Error(r.status===429?'LIMIT':r.status===400||r.status===403?'KEY':'HTTP'+r.status)}
  const j=await r.json();
  let t=j.candidates?.[0]?.content?.parts?.map(p=>p.text).join('')||'';
@@ -313,7 +318,7 @@ async function turn(userText,hidden){
   listen();
  }catch(e){
   L.busy=false;setMic('');
-  const m={NOKEY:'Добавь API-ключ в настройках ⚙️ (главный экран).',LIMIT:'Бесплатный лимит на минуту исчерпан. Подожди 30–60 секунд и повтори.',KEY:'Ключ не подошёл. Проверь его в настройках.'}[e.message]||'Ошибка сети или сервиса ('+e.message+'). Попробуй ещё раз.';
+  const m={NOKEY:'Добавь API-ключ в настройках ⚙️ (главный экран).',LIMIT:'Бесплатный лимит на минуту исчерпан. Подожди 30–60 секунд и повтори.',KEY:'Ключ не подошёл. Проверь его в настройках.',HTTP503:'Серверы Google сейчас перегружены. Подожди минуту и нажми 🎤 или отправь реплику ещё раз.',HTTP500:'Сбой на стороне Google. Попробуй ещё раз через минуту.'}[e.message]||'Ошибка сети или сервиса ('+e.message+'). Попробуй ещё раз.';
   toast(m);setSt(m);
   if(userText&&meBubble){L.retry=userText;meBubble.insertAdjacentHTML('beforeend',' <small class="mut">(не отправлено — нажми 🎤 или Enter)</small>')}
   if(userText===null){L.retry=null;L.needStart=true}
