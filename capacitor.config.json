@@ -1,0 +1,6 @@
+{
+  "appId": "com.olina.speakup",
+  "appName": "Speak Up",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

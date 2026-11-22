@@ -1,0 +1,14 @@
+{
+  "name": "speakup",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Speak Up - English speaking practice",
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor-community/speech-recognition": "^7.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}
