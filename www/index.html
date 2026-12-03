@@ -39,7 +39,7 @@ textarea{min-height:96px;resize:vertical}
 .node:nth-child(2){margin-left:70px}.node:nth-child(3){margin-left:-70px}
 .row{display:flex;gap:10px}
 .lesson{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:520px;margin:0 auto}
-.lhead{display:flex;align-items:center;gap:12px;padding:14px 16px}
+.lhead{display:flex;align-items:center;gap:8px;padding:14px 16px}
 .x{background:none;border:0;font-size:26px;color:var(--mut);cursor:pointer}
 .bar{flex:1;height:16px;border-radius:10px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--g);border-radius:10px;transition:width .9s linear}
@@ -58,6 +58,15 @@ textarea{min-height:96px;resize:vertical}
 .pauseov .e{font-size:72px}.pauseov .btn{max-width:320px}
 .lhead .pill{padding:4px 8px;font-size:14px}
 .pill:empty{display:none}
+.seg{display:flex;gap:6px;margin:0 16px 4px;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:4px}
+.seg button{flex:1;font:inherit;font-weight:800;font-size:14px;border:0;border-radius:12px;padding:10px 6px;background:none;color:var(--mut);cursor:pointer}
+.seg button.on{background:var(--b);color:#fff}
+.sv{padding:8px 16px 110px}.sv h2{font-size:24px;font-weight:900;margin:8px 0 6px}
+.sv-opts{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.sv-opt{display:flex;align-items:center;gap:12px;text-align:left;font:inherit;font-weight:800;font-size:16px;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 3px 0 var(--line);cursor:pointer}
+.sv-opt .em{font-size:26px;flex:none}
+.sv-opt.on{border-color:var(--b);background:rgba(28,176,246,.12);box-shadow:0 3px 0 var(--b)}
+.svdock{position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:0 auto;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:var(--bg);border-top:2px solid var(--line)}
 .ok{align-self:flex-end;color:var(--gd);font-size:14px}
 .hint{align-self:flex-start;max-width:90%;background:rgba(255,200,0,.18);border:2px solid var(--y);border-radius:16px;padding:10px 12px;font-size:15px}
 .dock{padding:10px 16px 16px;border-top:2px solid var(--line);display:flex;flex-direction:column;gap:10px}
@@ -172,12 +181,234 @@ async function ensurePlan(){
  try{return await planBusy}finally{planBusy=null}
 }
 
+/* ---------- FREE MODE ---------- */
+const NEXTL={A0:'A1',A1:'A2',A2:'B1',B1:'B2',B2:'C1',C1:'C2',C2:'C2'};
+const UNITS_N={A1:6,A2:8,B1:10,B2:12,C1:14,C2:16};
+const TUTORS={Achernar:'Emma',Vindemiatrix:'Sofia',Sulafat:'Lily',Zephyr:'Zoe'};
+const SURVEY=[
+ {id:'name',type:'text',q:'Как тебя зовут?',sub:'Учитель будет обращаться к тебе по имени.',ph:'Твоё имя (можно пропустить)'},
+ {id:'goals',type:'multi',min:1,q:'Зачем тебе английский?',sub:'Выбери всё, что подходит.',opts:[
+  ['career','💼','Карьера и работа','career and work'],
+  ['travel','✈️','Путешествия','travelling'],
+  ['study','🎓','Учёба и экзамены','studying and exams'],
+  ['move','🌍','Переезд за границу','moving abroad'],
+  ['social','👥','Общение с друзьями и семьёй','talking with friends and family'],
+  ['fun','🎬','Для себя: фильмы, игры, интернет','fun: movies, games, the internet']]},
+ {id:'level',type:'single',q:'Какой у тебя сейчас уровень английского?',sub:'Оцени как есть: учитель подстроится.',opts:[
+  ['A0','🥚','Совсем с нуля — почти не знаю английский'],
+  ['A1','🌱','Начинающий — знаю отдельные слова и фразы'],
+  ['A2','🌿','Элементарный — могу простыми фразами рассказать о себе'],
+  ['B1','🌳','Средний — поддерживаю беседу на знакомые темы'],
+  ['B2','🏔️','Выше среднего — говорю довольно свободно'],
+  ['C1','🚀','Продвинутый — свободно обсуждаю сложные темы'],
+  ['C2','👑','Свободное владение — хочу поддерживать и шлифовать'],
+  ['?','❓','Не знаю — определите по разговору']]},
+ {id:'challenges',type:'multi',min:1,q:'Что даётся тебе труднее всего?',sub:'На этом плане сделает акцент.',opts:[
+  ['fluency','🗣️','Говорить без долгих пауз','speaking fluently without long pauses'],
+  ['vocab','🧠','Вспоминать нужные слова','recalling the right words'],
+  ['grammar','🧩','Строить правильные предложения','building correct sentences'],
+  ['pron','🔊','Произношение','pronunciation'],
+  ['listen','👂','Понимать речь на слух','understanding spoken English'],
+  ['shy','🙈','Преодолеть страх говорить','overcoming the fear of speaking']]},
+ {id:'topics',type:'multi',min:3,q:'О чём тебе интересно говорить?',sub:'Выбери темы для своих уроков.',opts:[
+  ['work','💼','Работа и карьера','work and career'],
+  ['travel','✈️','Путешествия','travel'],
+  ['food','🍕','Еда и рестораны','food and restaurants'],
+  ['movies','🎬','Кино и сериалы','movies and series'],
+  ['music','🎵','Музыка','music'],
+  ['sport','🏃','Спорт и здоровье','sport and health'],
+  ['tech','💻','Технологии и ИТ','technology and IT'],
+  ['study','📚','Учёба и наука','study and science'],
+  ['shop','🛍️','Покупки и мода','shopping and fashion'],
+  ['people','🧑‍🤝‍🧑','Друзья и отношения','friends and relationships'],
+  ['games','🎮','Игры','games'],
+  ['nature','🌿','Природа и животные','nature and animals'],
+  ['money','📈','Бизнес и деньги','business and money'],
+  ['culture','🎨','Культура и искусство','culture and art']]},
+ {id:'pace',type:'single',q:'Сколько дней в неделю хочешь заниматься?',sub:'Каждый день — 3 урока по ~7 минут.',opts:[
+  ['3','📅','3 дня в неделю'],['5','📆','5 дней в неделю'],['7','🔥','Каждый день']]},
+ {id:'tutor',type:'single',q:'Выбери учителя',sub:'Так будет звучать твой собеседник.',opts:[
+  ['Achernar','👩','Emma — мягкий, спокойный голос'],
+  ['Vindemiatrix','👩‍🏫','Sofia — нежный голос'],
+  ['Sulafat','🧑','Lily — тёплый голос'],
+  ['Zephyr','👱‍♀️','Zoe — светлый голос']]},
+ {id:'style',type:'single',q:'Как учителю с тобой общаться?',opts:[
+  ['friendly','😊','Дружелюбный собеседник','friendly and encouraging'],
+  ['strict','🎯','Строгий преподаватель','strict and demanding, brisk pace'],
+  ['calm','🧘','Спокойный и терпеливый','calm, patient, never rushing']]}
+];
+const optEn=(qid,id)=>{const q=SURVEY.find(x=>x.id===qid),o=q&&q.opts.find(x=>x[0]===id);return o?(o[3]||o[2]):id};
+const enList=(q,a)=>(a||[]).map(x=>optEn(q,x)).join('; ')||'(not specified)';
+function modeSeg(){return `<div class="seg"><button class="${S.mode!=='free'?'on':''}" onclick="setMode('materials')">📚 По материалам</button><button class="${S.mode==='free'?'on':''}" onclick="setMode('free')">🌱 Свободный режим</button></div>`}
+function setMode(m){S.mode=m;save();home()}
+const wr=w=>{const r=((L&&L.P&&L.P.wordsRu)||{})[w];return r?' — '+esc(r):''};
+function wordsCardHtml(){return `<div class="card"><h3>Слова урока</h3><ul class="errs">${L.targets.map(w=>`<li>${L.used.has(w)?'✅':'▫️'} <b>${esc(w)}</b>${wr(w)}</li>`).join('')}</ul></div>`}
+
+/* survey */
+let SV=null;
+function startSurvey(prefill){
+ SV={i:0,a:Object.assign({name:'',goals:[],level:'',challenges:[],topics:[],pace:'',tutor:'',style:''},prefill||{})};
+ renderSurvey();
+}
+function svValid(q){const v=SV.a[q.id];if(q.type==='text')return true;if(q.type==='single')return !!v;return (v||[]).length>=(q.min||1)}
+function renderSurvey(){
+ const q=SURVEY[SV.i],a=SV.a,n=SURVEY.length;let body='';
+ if(q.type==='text')body=`<input type="text" id="svtx" value="${esc(a[q.id]||'')}" placeholder="${esc(q.ph)}" oninput="SV.a.${q.id}=this.value" style="margin-top:16px;font-size:18px">`;
+ else body=`<div class="sv-opts">${q.opts.map(o=>{const on=q.type==='single'?a[q.id]===o[0]:(a[q.id]||[]).includes(o[0]);return `<button class="sv-opt ${on?'on':''}" onclick="svPick('${q.id}','${o[0]}',this)"><span class="em">${o[1]}</span><span>${esc(o[2])}</span></button>`}).join('')}</div>`;
+ $('#app').innerHTML=`<div class="lhead"><button class="x" onclick="svBack()">${SV.i?'←':'✕'}</button><div class="bar"><i style="width:${Math.round((SV.i+1)/(n+1)*100)}%"></i></div></div>
+ <div class="sv"><h2>${esc(q.q)}</h2>${q.sub?`<div class="mut">${esc(q.sub)}${q.type==='multi'&&q.min>1?' Минимум '+q.min+'.':''}</div>`:''}${body}</div>
+ <div class="svdock"><button class="btn" id="svnext" ${svValid(q)?'':'disabled'} onclick="svNext()">${SV.i===n-1?'Составить план':'Продолжить'}</button></div>`;
+ window.scrollTo(0,0);
+}
+function svPick(id,val,el){
+ const q=SURVEY.find(x=>x.id===id),a=SV.a;
+ if(q.type==='single'){a[id]=val;document.querySelectorAll('.sv-opt').forEach(b=>b.classList.remove('on'));el.classList.add('on')}
+ else{const arr=a[id]||(a[id]=[]),k=arr.indexOf(val);if(k>=0){arr.splice(k,1);el.classList.remove('on')}else{arr.push(val);el.classList.add('on')}}
+ const nb=$('#svnext');if(nb)nb.disabled=!svValid(q);
+}
+function svNext(){const q=SURVEY[SV.i];if(!svValid(q))return;if(SV.i<SURVEY.length-1){SV.i++;renderSurvey()}else finishSurvey()}
+function svBack(){if(SV.i>0){SV.i--;renderSurvey()}else{SV=null;home()}}
+async function finishSurvey(){
+ const a=SV.a,unsure=a.level==='?',from=unsure?'A2':a.level;
+ const keep=S.free&&S.free.plan?null:null;
+ S.free={profile:{name:(a.name||'').trim(),goals:a.goals.slice(),level:from,unsure,target:NEXTL[from],challenges:a.challenges.slice(),topics:a.topics.slice(),pace:+a.pace||5,tutor:a.tutor||'Achernar',style:a.style||'friendly'},plan:null,doneDays:0,days:{},history:[]};
+ S.level=from;S.voice=S.free.profile.tutor;S.mode='free';save();SV=null;
+ buildPlan(true);
+}
+function planErrScreen(e){
+ const m={NOKEY:'Сначала добавь API-ключ Gemini в настройках ⚙️.',LIMIT:'Бесплатный лимит запросов на минуту исчерпан. Подожди минуту и повтори.',HTTP503:'Серверы Google перегружены. Повтори через минуту.'}[e&&e.message]||'Не удалось составить план. Проверь интернет и ключ в настройках, потом повтори.';
+ $('#app').innerHTML=`<div class="big"><div class="e">😕</div><h2 style="font-weight:900">Не получилось</h2><div class="mut" style="font-size:15px">${esc(m)}</div></div>
+ <div class="card"><button class="btn" onclick="buildPlan(true)">Повторить</button><div style="height:10px"></div><button class="btn ghost" onclick="settings()">Настройки ⚙️</button><div style="height:10px"></div><button class="btn ghost" onclick="home()">Назад</button></div>`;
+}
+async function buildPlan(showReady){
+ $('#app').innerHTML='<div class="big"><div class="e">🧭</div><h2 style="font-weight:900">Составляю твой план…</h2><div class="mut">Подбираю модули под цель, уровень и интересы</div></div>';
+ try{
+  S.free.plan=await makeFreePlan(S.free.profile);save();
+  if(showReady)planReady();else home();
+ }catch(e){planErrScreen(e)}
+}
+async function makeFreePlan(p){
+ const N=UNITS_N[p.target]||10;
+ const sys='You are an expert CEFR curriculum designer for adult Russian-speaking learners doing short AI-led SPEAKING lessons. Reply ONLY with JSON.';
+ const user=`Learner: learns English for: ${enList('goals',p.goals)}. Finds hardest: ${enList('challenges',p.challenges)}. Interests: ${enList('topics',p.topics)}. Current level: ${p.level}${p.unsure?' (uncertain)':''}. Target speaking level: ${p.target}.
+Design a progressive course of EXACTLY ${N} units. One unit = 7 days; each day has 3 speaking lessons of 7 minutes, one conversation topic per lesson.
+- ${p.level===p.target?'The learner is already at this level: unit by unit deepen fluency, precision, idioms and register.':'The first 1-2 units consolidate '+p.level+'; the following units introduce the core '+p.target+' grammar, functions and vocabulary step by step, so that by the end the learner can speak confidently at '+p.target+'.'}
+- Order units by growing difficulty; every core ${p.target} structure or function must appear in some unit.
+- Themes must be conversation topics that real people actually talk about, matched to the learner's goals and interests (plus everyday essentials).
+JSON: {"units":[{"title_en":string,"title_ru":string,"focus_ru":"one sentence in Russian: what the learner will be able to say after this unit","grammar":["3-4 specific structures or speaking functions"],"themes":["5 conversation themes"]}]}`;
+ const o=await gemJSON(sys,user);
+ const units=(o.units||[]).filter(u=>u&&u.title_en).map(u=>({title_en:String(u.title_en),title_ru:String(u.title_ru||u.title_en),focus_ru:String(u.focus_ru||''),grammar:(u.grammar||[]).map(String).slice(0,5),themes:(u.themes||[]).map(String).slice(0,6)}));
+ if(units.length<4)throw new Error('plan');
+ return{from:p.level,to:p.target,units,totalDays:units.length*7,created:Date.now()};
+}
+function planReady(){
+ const f=S.free,p=f.profile,w=Math.ceil(f.plan.totalDays/(p.pace||5));
+ $('#app').innerHTML=`<div class="big"><div class="e">🎯</div><h2 style="font-weight:900">${p.name?esc(p.name)+', твой':'Твой'} план готов!</h2>
+ <div style="font-size:30px;font-weight:900;margin:8px 0;color:var(--b)">${p.level} → ${p.target}</div>
+ <div class="mut">${f.plan.units.length} модулей по 7 дней · ≈ ${w} нед. при ${p.pace} днях в неделю</div></div>
+ <div class="card"><h3>Как это работает</h3><ul class="errs"><li>Каждый день 3 урока по ~7 минут, один урок = одна тема</li><li>Темы подобраны под твои цели и интересы</li><li>Ошибки подсвечиваются, учителю можно задать вопрос</li></ul></div>
+ <div class="card"><h3>Первые модули</h3><ul class="errs">${f.plan.units.slice(0,3).map(u=>`<li><b>${esc(u.title_ru)}</b><div class="mut">${esc(u.focus_ru)}</div></li>`).join('')}</ul></div>
+ <div class="card"><button class="btn" onclick="home()">Начать</button></div>`;
+}
+function curUnitIdx(){const f=S.free;return Math.min(f.plan.units.length-1,Math.floor(f.doneDays/7))}
+function freeDay(){const f=S.free,d=f&&f.days&&f.days[today()];return d&&d.lessons?d:null}
+let dayBusy=null,dayErr=null;
+async function ensureFreeDay(){
+ const f=S.free;if(!f||!f.plan)throw new Error('noplan');
+ const ex=freeDay();if(ex)return ex;
+ if(dayBusy)return dayBusy;
+ dayBusy=(async()=>{
+  const lessons=await makeFreeDay(f);
+  f.days[today()]={lessons,done:[0,0,0],counted:false,unit:curUnitIdx(),pday:f.doneDays+1};
+  Object.keys(f.days).sort().slice(0,-10).forEach(k=>delete f.days[k]);
+  save();return f.days[today()];
+ })();
+ try{return await dayBusy}finally{dayBusy=null}
+}
+async function makeFreeDay(f){
+ const p=f.profile,ui=curUnitIdx(),u=f.plan.units[ui],dayIn=(f.doneDays%7)+1;
+ const sys='You are an expert CEFR English teacher planning short speaking lessons for an adult Russian-speaking learner. Reply ONLY with JSON.';
+ const user=`Learner: learns English for: ${enList('goals',p.goals)}. Interests: ${enList('topics',p.topics)}. Finds hardest: ${enList('challenges',p.challenges)}. Level ${p.level}, working toward ${p.target}.
+Current unit ${ui+1}/${f.plan.units.length}: "${u.title_en}". Grammar/functions: ${u.grammar.join(' | ')}. Unit themes: ${u.themes.join(' | ')}. Today is day ${dayIn} of 7 in this unit.
+Recent topics already used (do not repeat): ${(f.history||[]).slice(-15).join('; ')||'none'}.
+Create EXACTLY 3 speaking lessons for today (7 minutes each, ONE topic per lesson).
+- Topics are things real people actually talk about: interesting, personal, matched to the learner's goals/interests and today's unit focus. The 3 topics must be clearly different.
+- hook: a specific, intriguing opening question in English.
+- goal_ru: one short sentence in Russian about what the learner practises.
+- structures: 1-2 grammar structures or functions from the unit, applied to this topic.
+- words: 5-6 useful words or phrases at ${p.target} level (or ${p.level}+) that fit the topic naturally, each with a Russian translation.
+JSON: {"lessons":[{"topic_en":string,"topic_ru":string,"hook":string,"goal_ru":string,"structures":[string],"words":[{"en":string,"ru":string}]}]}`;
+ const o=await gemJSON(sys,user);
+ const ls=(o.lessons||[]).slice(0,3);if(ls.length<3)throw new Error('day');
+ return ls.map(l=>{const ws=(l.words||[]).filter(w=>w&&w.en).slice(0,7),map={};ws.forEach(w=>{map[String(w.en).trim()]=String(w.ru||'').trim()});
+  return{topic:String(l.topic_en||'Everyday life').trim(),topic_ru:String(l.topic_ru||l.topic_en||'').trim(),hook:String(l.hook||'').trim(),goal_ru:String(l.goal_ru||'').trim(),structures:(l.structures||[]).map(String).slice(0,3),words:ws.map(w=>String(w.en).trim()),wordsRu:map}});
+}
+function freeCtx(){
+ const f=S.free,p=f.profile,ui=curUnitIdx(),u=f.plan.units[ui]||{};
+ return `STUDENT PROFILE: name: ${p.name||'unknown'}; learns English for: ${enList('goals',p.goals)}; finds hardest: ${enList('challenges',p.challenges)}; interests: ${enList('topics',p.topics)}.
+COURSE: the student is moving from ${p.level} to ${p.target} speaking level${p.unsure?' (the starting level is only a guess: calibrate the difficulty by how they actually speak)':''}. Keep your own language at ${p.level} with a gentle stretch toward ${p.target}, and naturally use the unit's grammar so the student has to use it too.
+CURRENT UNIT ${ui+1}/${f.plan.units.length}: "${u.title_en||''}". Focus: ${(u.grammar||[]).join(' | ')}.
+YOUR PERSONA: your name is ${TUTORS[p.tutor]||'Emma'}; style: ${optEn('style',p.style)}.`;
+}
+function freeAfterLesson(d){
+ const f=S.free;if(!f||!d)return;
+ f.history=(f.history||[]).concat([L.P.topic]).slice(-40);
+ if(d.done.every(x=>x)&&!d.counted){d.counted=true;f.doneDays++}
+ save();
+}
+function levelUp(){
+ const f=S.free,p=f.profile;
+ p.level=p.target;p.unsure=false;p.target=NEXTL[p.level];
+ f.doneDays=0;f.plan=null;f.days={};S.level=p.level;save();buildPlan(true);
+}
+function restartSurvey(){
+ if(!confirm('Пройти опрос заново? Текущий план и прогресс по нему обнулятся (серия дней сохранится).'))return;
+ const p=S.free.profile;
+ startSurvey({name:p.name,goals:p.goals.slice(),level:p.unsure?'?':p.level,challenges:p.challenges.slice(),topics:p.topics.slice(),pace:String(p.pace),tutor:p.tutor,style:p.style});
+}
+function planView(){
+ const f=S.free,ci=curUnitIdx(),fin=f.doneDays>=f.plan.totalDays;
+ $('#app').innerHTML=`<div class="top"><button class="x" onclick="home()">←</button><h1>План обучения</h1></div>
+ <div class="card"><div class="mut">Цель</div><h3 style="font-size:24px;margin:2px 0">${f.profile.level} → ${f.profile.target}</h3><div class="mut">День ${Math.min(f.doneDays+1,f.plan.totalDays)} из ${f.plan.totalDays}</div></div>
+ ${f.plan.units.map((u,i)=>`<div class="card" style="${i===ci&&!fin?'border-color:var(--b)':''}"><h3 style="margin:0">${fin||i<ci?'✅':i===ci?'▶️':'🔒'} Модуль ${i+1}: ${esc(u.title_ru)}</h3><div class="mut">${esc(u.focus_ru)}</div><div class="mut" style="margin-top:6px">${u.grammar.map(esc).join(' · ')}</div></div>`).join('')}
+ <div style="height:20px"></div>`;
+}
+function freeIntro(){
+ $('#app').innerHTML=`<div class="top"><h1>Speak Up</h1><button class="x" onclick="settings()">⚙️</button></div>${modeSeg()}
+ <div class="big"><div class="e">🌱</div><h2 style="font-weight:900">Свободный режим</h2><div class="mut" style="font-size:16px">Ответь на несколько вопросов, и я составлю личный план разговорной практики. Каждый день 3 урока по ~7 минут, один урок — одна тема. Загружать материалы не нужно.</div></div>
+ <div class="card"><button class="btn" onclick="startSurvey()">Составить мой план</button></div>`;
+}
+function homeFree(){
+ const f=S.free;
+ if(!f||!f.profile)return freeIntro();
+ if(!f.plan)return buildPlan(false);
+ const p=f.profile,total=f.plan.totalDays,done=Math.min(f.doneDays,total),fin=f.doneDays>=total,fd=freeDay();
+ let mid='';
+ if(fin){
+  mid=`<div class="card"><h3>🎉 План пройден!</h3><div class="mut">${p.level===p.target?'Ты прошла весь курс. Можно составить новый план.':'Ты прошла весь план '+p.level+' → '+p.target+'. Переходим на уровень '+p.target+' и составим новый план?'}</div><div style="height:10px"></div><button class="btn" onclick="levelUp()">${p.level===p.target?'Новый план':'Перейти на '+p.target}</button></div>`;
+ }else if(fd){
+  mid=`<div class="path">${[0,1,2].map(i=>{const dn=fd.done[i],l=fd.lessons[i];return `<button class="node ${dn?'done':''}" onclick="startLesson(${i})">${dn?'⭐':'🎤'}<small>Урок ${i+1} · 7 мин<br><b>${esc(l.topic_ru||l.topic)}</b></small></button>`}).join('')}</div>${fd.done.every(x=>x)?'<div class="card"><h3>🎉 На сегодня всё!</h3><div class="mut">Возвращайся завтра за тремя новыми темами.</div></div>':''}`;
+ }else if(dayErr){
+  mid=`<div class="card"><h3>Не удалось подготовить уроки</h3><div class="mut">Проверь интернет и ключ Gemini в настройках.</div><div style="height:10px"></div><button class="btn" onclick="dayErr=null;home()">Повторить</button></div>`;
+ }else{
+  mid='<div class="card"><h3>📝 Готовлю уроки на сегодня…</h3><div class="mut">Подбираю три темы под твой план</div></div>';
+ }
+ $('#app').innerHTML=`<div class="top"><h1>Speak Up</h1><span class="pill">🔥 ${S.streak}</span><button class="x" onclick="settings()">⚙️</button></div>${modeSeg()}
+ <div class="card goal"><div class="row" style="align-items:center;justify-content:space-between"><div><div class="mut">Моя цель${p.name?', '+esc(p.name):''}</div><h3 style="margin:2px 0 0;font-size:24px">${p.level} → ${p.target}</h3></div><div class="pill">День ${Math.min(done+1,total)} / ${total}</div></div>
+  <div class="bar" style="margin:12px 0"><i style="width:${Math.round(done/total*100)}%"></i></div>
+  <div class="row"><button class="btn ghost small" onclick="planView()">📋 План</button><button class="btn ghost small" onclick="restartSurvey()">⚙️ Цели</button></div></div>
+ ${mid}<div style="height:20px"></div>`;
+ if(!fin&&!fd&&!dayErr)ensureFreeDay().then(()=>{if(S.mode==='free'&&document.querySelector('.goal'))home()}).catch(e=>{dayErr=e.message||'err';if(S.mode==='free'&&document.querySelector('.goal'))home()});
+}
+
 /* ---------- HOME ---------- */
 function home(){
  stopAll();
+ if(S.mode==='free')return homeFree();
  const d=day(), ready=d.notes.trim()||d.words.trim(), pl=d.plan&&d.plan.sig===planSig(d)?d.plan:null;
  $('#app').innerHTML=`
  <div class="top"><h1>Speak Up</h1><span class="pill">🔥 ${S.streak}</span><button class="x" onclick="settings()">⚙️</button></div>
+ ${modeSeg()}
  <div class="card"><h3>Мой уровень</h3><div class="levels">${LEVELS.map(l=>`<div class="lv ${S.level==l[0]?'on':''}" onclick="S.level='${l[0]}';save();home()"><b>${l[0]}</b><small>${l[1]}</small></div>`).join('')}</div></div>
  <div class="card"><h3>📚 Материалы на сегодня</h3>
   <div class="mut">${ready?`Конспект: ${d.notes.length} симв. · Слова: ${d.words.split(/\n/).filter(x=>x.trim()).length}`:'Загрузи конспект и слова — по ним строятся уроки'}</div>
@@ -220,7 +451,9 @@ function settings(){
   <label>Распознавание моей речи</label><select id="asr"><option value="gemini" ${S.asr!=='phone'?'selected':''}>Gemini — рекомендуется (без писков, точнее)</option><option value="phone" ${S.asr==='phone'?'selected':''}>Голосовой ввод телефона (пищит на паузах)</option></select>
   <label>Голос учителя</label><select id="voice">${[['Achernar','Achernar — женский, мягкий'],['Vindemiatrix','Vindemiatrix — женский, нежный'],['Sulafat','Sulafat — женский, тёплый'],['Zephyr','Zephyr — женский, светлый']].map(v=>`<option value="${v[0]}" ${(S.voice||'Achernar')==v[0]?'selected':''}>${v[1]}</option>`).join('')}</select>
   <label style="display:flex;gap:10px;align-items:center;text-transform:none;font-size:15px"><input type="checkbox" id="gv" ${S.gv!==false?'checked':''} style="width:22px;height:22px"> Голос Gemini (если лимит кончится — голос телефона)</label>
-  <label>Скорость голоса телефона</label><select id="rate">${[.8,.9,1,1.1].map(r=>`<option ${S.rate==r?'selected':''} value="${r}">${r}x</option>`).join('')}</select></div>
+  <label>Скорость речи учителя: <b id="ratev">${(+S.rate||1).toFixed(2)}×</b></label>
+  <input type="range" id="rate" min="0.5" max="1.2" step="0.05" value="${+S.rate||1}" style="width:100%" oninput="$('#ratev').textContent=(+this.value).toFixed(2)+'×';S.rate=+this.value" onchange="save()">
+  <div class="mut">Работает и для голоса Gemini, и для голоса телефона. Ниже 0.7 звук может быть чуть «растянутым»: это нормально.</div></div>
  <div class="card"><h3>🔊 Проверка голоса</h3>
   <button class="btn ghost" onclick="testGemini()">Проверить голос Gemini</button>
   <div style="height:10px"></div><button class="btn ghost" onclick="testPhone()">Проверить голос телефона</button>
@@ -271,10 +504,35 @@ async function speakGemini(text){
  if(L)thinkOn();setSt&&setSt('Учитель готовит голос…');
  let a;try{a=await geminiAudio(text)}finally{if(L)thinkOff()}
  if(L&&L.interrupt)return;
+ const rate=Math.min(1.5,Math.max(0.5,+S.rate||1));
+ if(rate<0.98){
+  try{await playSlow(a,rate);return}catch(e){if(L&&L.interrupt)return}
+ }
  const buf=b64pcm(a.b64,a.rate);
- await new Promise(res=>{const src=actx.createBufferSource();src.buffer=buf;src.connect(actx.destination);curSrc=src;src.onended=()=>{curSrc=null;res()};src.start()});
+ await new Promise(res=>{const src=actx.createBufferSource();src.buffer=buf;src.playbackRate.value=rate<0.98?rate:1;src.connect(actx.destination);curSrc=src;src.onended=()=>{curSrc=null;res()};src.start()});
 }
-function stopGemini(){try{curSrc&&curSrc.stop()}catch(e){};curSrc=null}
+let curAudio=null;
+function stopGemini(){
+ try{curSrc&&curSrc.stop()}catch(e){};curSrc=null;
+ const au=curAudio;curAudio=null;
+ if(au){try{au.pause()}catch(e){};au.dispatchEvent(new Event('ended'))}
+}
+function pcmWavUrl(b64,rate){
+ const bin=atob(b64),n=bin.length,u=new Uint8Array(44+n),v=new DataView(u.buffer);
+ const w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n,true);
+ for(let i=0;i<n;i++)u[44+i]=bin.charCodeAt(i);
+ return URL.createObjectURL(new Blob([u],{type:'audio/wav'}));
+}
+function playSlow(a,rate){return new Promise((res,rej)=>{
+ const url=pcmWavUrl(a.b64,a.rate),au=new Audio(url);
+ au.preservesPitch=true;au.mozPreservesPitch=true;au.webkitPreservesPitch=true;au.playbackRate=rate;
+ curAudio=au;let done=false;
+ const end=()=>{if(done)return;done=true;if(curAudio===au)curAudio=null;URL.revokeObjectURL(url);res()};
+ au.addEventListener('ended',end);
+ au.addEventListener('error',()=>{if(!done){done=true;URL.revokeObjectURL(url);rej(new Error('audio'))}});
+ au.play().catch(e=>{if(!done){done=true;URL.revokeObjectURL(url);rej(e)}});
+})}
 
 const NTTS=()=>window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TextToSpeech;
 function speakWeb(text){return new Promise(res=>{
@@ -358,12 +616,19 @@ async function startLesson(i){
  if(starting)return;starting=true;
  try{
  ensureAudio();
- const d0=day();
- if(!d0.plan||d0.plan.sig!==planSig(d0)||d0.plan.fb)$('#app').innerHTML='<div class="big"><div class="e">📝</div><h2 style="font-weight:900">Подбираю темы уроков…</h2><div class="mut">Учитываю твой конспект и слова</div></div>';
- const plan=await ensurePlan(),P=plan.lessons[i]||plan.lessons[0];
- L={pauseTotal:0,pauseStart:0,holds:0,P,targets:P.words.slice(),used:new Set(),timed:!(P.words&&P.words.length),allDone:false,i,hist:[],errors:[],start:Date.now(),busy:false,dead:false,wrapped:false,finished:false,ru:false,timer:null,turns:0};
+ const free=S.mode==='free';let P;
+ if(free){
+  if(!S.free||!S.free.plan)return home();
+  if(!freeDay())$('#app').innerHTML='<div class="big"><div class="e">📝</div><h2 style="font-weight:900">Готовлю урок…</h2></div>';
+  try{const fd=await ensureFreeDay();P=fd.lessons[i]}catch(e){toast('Не удалось подготовить урок. Проверь ключ и интернет.');return home()}
+ }else{
+  const d0=day();
+  if(!d0.plan||d0.plan.sig!==planSig(d0)||d0.plan.fb)$('#app').innerHTML='<div class="big"><div class="e">📝</div><h2 style="font-weight:900">Подбираю темы уроков…</h2><div class="mut">Учитываю твой конспект и слова</div></div>';
+  const plan=await ensurePlan();P=plan.lessons[i]||plan.lessons[0];
+ }
+ L={pauseTotal:0,pauseStart:0,holds:0,P,targets:P.words.slice(),used:new Set(),free,len:free?420:LESSON_LEN,timed:free||!(P.words&&P.words.length),allDone:false,i,hist:[],errors:[],start:Date.now(),busy:false,dead:false,wrapped:false,finished:false,ru:false,timer:null,turns:0};
  $('#app').innerHTML=`<div class="lesson">
-  <div class="lhead"><button class="x" onclick="quit()">✕</button><div class="bar"><i id="bar"></i></div><span class="pill" id="wc" onclick="showWords()" style="cursor:pointer"></span><span class="pill" id="clock">0:00</span><button class="x" style="font-size:22px" onclick="pauseLesson()">⏸</button></div>
+  <div class="lhead"><button class="x" onclick="quit()">✕</button><div class="bar"><i id="bar"></i></div><span class="pill" id="wc" onclick="showWords()" style="cursor:pointer"></span><span class="pill" id="spd" onclick="cycleSpeed()" style="cursor:pointer"></span><span class="pill" id="clock">0:00</span><button class="x" style="font-size:22px" onclick="pauseLesson()">⏸</button></div>
   <div class="chat" id="chat"></div>
   <div class="dock">
    <div class="status" id="st"></div>
@@ -375,11 +640,17 @@ async function startLesson(i){
    <div class="row"><input type="text" id="tx" placeholder="Или напиши ответ..." onkeydown="if(event.key==='Enter')sendText()"><button class="btn blue small" style="flex:none;width:auto" onclick="sendText()">➤</button></div>
   </div></div>`;
  document.querySelector('.lesson').insertAdjacentHTML('beforeend','<div class="pauseov" id="pov"><div class="e">⏸</div><h2 style="margin:0;font-weight:900">Пауза</h2><div class="mut">Время остановлено, микрофон выключен</div><button class="btn" onclick="resumeLesson()">Продолжить</button><button class="btn ghost" onclick="endEarly()">Завершить урок досрочно</button><button class="btn ghost" onclick="quit()">Выйти без сохранения</button></div>');
- bubble('topic','🎯 Тема: <b>'+esc(P.topic_ru||P.topic)+'</b>'+(P.topic_ru&&P.topic?'<br>'+esc(P.topic):''));
- updWc();tick();
+ bubble('topic','🎯 Тема: <b>'+esc(P.topic_ru||P.topic)+'</b>'+(P.topic_ru&&P.topic?'<br>'+esc(P.topic):'')+(P.goal_ru?'<br><span style="font-size:13px">✨ '+esc(P.goal_ru)+'</span>':''));
+ updWc();updSpd();tick();
  L.timer=setInterval(tick,1000);
  turn(null);
  }finally{starting=false}
+}
+const SPEEDS=[0.5,0.6,0.7,0.8,0.9,1,1.1];
+function updSpd(){const e=$('#spd');if(e)e.textContent='🐢 '+(+S.rate||1).toFixed(2).replace(/0$/,'')+'×'}
+function cycleSpeed(){
+ const c=+S.rate||1;let nx=SPEEDS.find(x=>x>c+0.001);if(!nx)nx=SPEEDS[0];
+ S.rate=nx;save();updSpd();toast('Скорость: '+nx+'×. Нажми на реплику, чтобы переслушать.');
 }
 function updWc(){
  if(!L||!L.targets)return;
@@ -391,14 +662,14 @@ function showWords(){
  if(!L||!L.targets||!L.targets.length)return;
  let o=$('#wlov');
  if(!o){o=document.createElement('div');o.id='wlov';o.className='pauseov';o.style.cssText='display:flex;justify-content:flex-start;overflow:auto;z-index:21';document.body.appendChild(o)}
- const rows=L.targets.map((w,i)=>L.used.has(w)?`<div style="color:var(--gd);font-weight:800">✓ ${esc(w)}</div>`:`<button class="btn ghost" style="max-width:320px;text-transform:none" onclick="markUsed(${i})">${esc(w)} — уже сказала ✓</button>`).join('');
+ const rows=L.targets.map((w,i)=>L.used.has(w)?`<div style="color:var(--gd);font-weight:800">✓ ${esc(w)}${wr(w)}</div>`:`<button class="btn ghost" style="max-width:320px;text-transform:none" onclick="markUsed(${i})">${esc(w)}${wr(w)} · уже сказала ✓</button>`).join('');
  o.innerHTML=`<h2 style="margin:6px 0;font-weight:900">Слова урока: ${L.used.size}/${L.targets.length}</h2><div class="mut">Сказала слово, а оно не засчиталось? Нажми на него.</div>${rows}<button class="btn" style="max-width:320px" onclick="document.getElementById('wlov').remove()">Закрыть</button>`;
 }
 function markUsed(i){const w=L.targets[i];if(w)L.used.add(w);updWc();showWords()}
 function endEarly(){
  if(!L||L.finished)return;
  if(!confirm('Завершить урок досрочно? Он не засчитается, пока не прозвучат все слова.'))return;
- L.finished=true;L.paused=false;L.speaking=false;
+ L.finished=true;L.early=true;L.paused=false;L.speaking=false;
  const w=(L.waiters||[]).splice(0);
  finish();w.forEach(r=>r());
 }
@@ -407,11 +678,11 @@ function tick(){
  if(!L||L.dead)return;
  const s=Math.floor(elapsed()/1000);
  if(L.timed){
-  const left=Math.max(0,LESSON_LEN-s);
+  const left=Math.max(0,L.len-s);
   $('#clock').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
-  $('#bar').style.width=Math.min(100,s/LESSON_LEN*100)+'%';
-  if(s>=LESSON_LEN-90)L.wrapped=true;
-  if(s>=LESSON_LEN+20&&!L.busy&&!L.finished){L.finished=true;finish()}
+  $('#bar').style.width=Math.min(100,s/L.len*100)+'%';
+  if(s>=L.len-90)L.wrapped=true;
+  if(s>=L.len+20&&!L.busy&&!L.finished){L.finished=true;finish()}
  }else{
   $('#clock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
   if(s>=1500&&!L.longWarned){L.longWarned=true;toast('Урок идёт уже 25 минут. Его можно завершить через ⏸ → «Завершить урок досрочно».')}
@@ -422,15 +693,15 @@ function scroll(){const c=$('#chat');if(c)c.scrollTop=c.scrollHeight}
 function bubble(cls,html){const c=$('#chat'),d=document.createElement('div');d.className=cls;d.innerHTML=html;c.appendChild(d);scroll();return d}
 
 function system(){
- const d=day(),P=L.P||{},targets=L.targets||[],left=targets.filter(w=>!L.used.has(w));
+ const d=L.free?{notes:''}:day(),P=L.P||{},targets=L.targets||[],left=targets.filter(w=>!L.used.has(w));
  return `You are a friendly, patient native English teacher having a LIVE spoken conversation with a Russian-speaking student. CEFR level: ${S.level}. Adapt vocabulary and grammar strictly to this level.
 LESSON ${L.i+1} OF 3. The ENTIRE lesson stays on ONE topic: "${P.topic||'everyday life'}". ${P.hook?'Opening idea: '+P.hook:''}
-${L.timed?`Lesson length: 10 minutes. Elapsed: ${Math.round(elapsed()/1000)}s.${L.wrapped?' The lesson is almost over: wrap up warmly and say goodbye within the next 2-3 replies.':''}`:`This lesson has NO fixed length: it ends only when the student has used ALL target words. Elapsed: ${Math.round(elapsed()/1000)}s. ${L.allDone?'ALL target words have now been used, so THIS IS YOUR FINAL REPLY: warmly praise the student in one short sentence, say goodbye, and do NOT ask any new question.':(elapsed()>900000?'The lesson is running long: steer DIRECTLY and quickly toward the remaining words now.':'Be efficient: do not drag the topic out, always lead toward the remaining words.')}`}
+${L.timed?`Lesson length: ${Math.round((L.len||LESSON_LEN)/60)} minutes. Elapsed: ${Math.round(elapsed()/1000)}s.${L.wrapped?' The lesson is almost over: wrap up warmly and say goodbye within the next 2-3 replies.':''}`:`This lesson has NO fixed length: it ends only when the student has used ALL target words. Elapsed: ${Math.round(elapsed()/1000)}s. ${L.allDone?'ALL target words have now been used, so THIS IS YOUR FINAL REPLY: warmly praise the student in one short sentence, say goodbye, and do NOT ask any new question.':(elapsed()>900000?'The lesson is running long: steer DIRECTLY and quickly toward the remaining words now.':'Be efficient: do not drag the topic out, always lead toward the remaining words.')}`}
 TARGET WORDS for this lesson (${targets.length}): ${targets.join(', ')||'(none)'}
 NOT YET USED BY THE STUDENT (${left.length}): ${left.join(', ')||'none, all used: just keep talking naturally on the topic'}
 TARGET STRUCTURES / PHRASES from the student's notes: ${(P.structures||[]).join(' | ')||'use the grammar from the notes below'}
-STUDENT'S LESSON NOTES (from other platforms):
-"""${d.notes.slice(0,9000)}"""
+${L.free?freeCtx():`STUDENT'S LESSON NOTES (from other platforms):
+"""${d.notes.slice(0,9000)}"""`}
 RULES:
 - Speak like a real person: 1-3 short sentences per turn, react to what the student said, then ask ONE question or move the dialogue forward. No lists, no markdown, no emojis in "reply".
 - Stay on the lesson topic the whole time; never jump to unrelated subjects. Develop it the way real people talk: personal experience, opinions, short stories, hypotheticals ("what would you do if..."), small disagreements, follow-up questions.
@@ -712,14 +983,14 @@ function hint(){if(L.busy)return;abortRec();turn('[HINT]',true)}
 /* ---------- FINISH ---------- */
 async function finish(){
  try{rec&&rec.abort()}catch(e){};clearInterval(L.timer);
- const d=day();const complete=L.timed||L.allDone;if(complete)d.done[L.i]=1;
+ const d=L.free?freeDay():day();const complete=(L.timed&&!L.early)||L.allDone;if(complete&&d)d.done[L.i]=1;if(complete&&L.free)freeAfterLesson(d);
  if(complete&&S.last!==today()){const y=new Date(Date.now()-864e5),ys=y.getFullYear()+'-'+String(y.getMonth()+1).padStart(2,'0')+'-'+String(y.getDate()).padStart(2,'0');S.streak=S.last===ys?S.streak+1:1;S.last=today()}
  save();
  const seen=new Set(),u=L.errors.filter(e=>{const k=e.wrong+e.right;if(seen.has(k))return false;seen.add(k);return true});
  const n=L.i,miss=(L.targets||[]).filter(w=>!L.used.has(w));
  $('#app').innerHTML=`<div class="big"><div class="e">${complete?"🎉":"👋"}</div><h2 style="font-weight:900">${complete?"Урок "+(n+1)+" пройден!":"Урок "+(n+1)+" завершён досрочно"}</h2>
  <div class="mut">Реплик: ${L.turns} · Ошибок: ${L.errors.length} · Слов использовано: ${L.used.size}/${(L.targets||[]).length}</div></div>
- ${miss.length?`<div class="card"><h3>Не успели прозвучать</h3><div class="mut">${miss.map(esc).join(", ")}</div></div>`:""}
+ ${L.free&&(L.targets||[]).length?wordsCardHtml():(miss.length?`<div class="card"><h3>Не успели прозвучать</h3><div class="mut">${miss.map(esc).join(", ")}</div></div>`:"")}
  <div class="card"><h3>Разбор ошибок</h3>${u.length?`<ul class="errs">${u.map(e=>`<li><span style="color:var(--r);text-decoration:line-through">${esc(e.wrong)}</span> → <span style="color:var(--gd)">${esc(e.right)}</span>${e.note?`<div class="mut">${esc(e.note)}</div>`:''}</li>`).join('')}</ul>`:'<div class="mut">Ошибок не было — отлично!</div>'}</div>
  <div class="card"><button class="btn" onclick="home()">Продолжить</button></div>`;
  L.dead=true;
